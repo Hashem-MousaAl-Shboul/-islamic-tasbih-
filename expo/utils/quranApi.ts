@@ -1,23 +1,15 @@
-/**
- * المصدر الوحيد للاتصال بواجهة القرآن الكريم (api.alquran.cloud).
- *
- * العنوان الأساسي يُقرأ من متغير البيئة `EXPO_PUBLIC_QURAN_API_URL` هنا مرة واحدة فقط —
- * لا يجوز تكرار الرابط في أي ملف آخر؛ استورد الدوال من هذا الملف.
- *
- * الدوال المتاحة:
- * - fetchSurahList(): قائمة السور الـ114
- * - fetchSurahVerses(n): نص سورة كاملة (رسم عثماني)
- * - fetchPageVerses(n): نص صفحة مصحفية (604 صفحات)
- */
-
-import { TOTAL_PAGES, getSurahByNumber, type SurahMeta } from '@/utils/quranData';
+import {
+  SURAHS,
+  TOTAL_PAGES,
+  getSurahByNumber,
+  type SurahMeta,
+} from '@/utils/quranData';
 
 export const QURAN_API_URL: string =
   process.env.EXPO_PUBLIC_QURAN_API_URL ?? 'https://api.alquran.cloud/v1';
 
 export const TOTAL_SURAHS = 114;
 
-/** مهلة الشبكة: إلغاء الطلب فعليًا عبر AbortController عند التعليق */
 const REQUEST_TIMEOUT_MS = 15_000;
 
 export interface Verse {
@@ -25,6 +17,8 @@ export interface Verse {
   arabicText: string;
   surahNumber: number;
   surahName: string;
+  page?: number;
+  juz?: number;
 }
 
 export interface SurahTextResult {
@@ -32,11 +26,72 @@ export interface SurahTextResult {
   surahName: string;
 }
 
+export interface QuranSearchHit {
+  surahNumber: number;
+  surahName: string;
+  numberInSurah: number;
+  arabicText: string;
+  page: number;
+}
+
+type CompactQuranMap = Record<string, [number, string, number, number][]>;
+type CompactTafsirMap = Record<string, string[]>;
+
+let quranDataCache: CompactQuranMap | null = null;
+let tafsirDataCache: CompactTafsirMap | null = null;
+let pageIndexCache: Map<number, Verse[]> | null = null;
+
+async function loadLocalQuranData(): Promise<CompactQuranMap> {
+  if (!quranDataCache) {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    quranDataCache = require('@/data/quran-uthmani.json') as CompactQuranMap;
+  }
+  return quranDataCache;
+}
+
+async function loadLocalTafsirData(): Promise<CompactTafsirMap> {
+  if (!tafsirDataCache) {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    tafsirDataCache = require('@/data/quran-tafsir.json') as CompactTafsirMap;
+  }
+  return tafsirDataCache;
+}
+
+async function getLocalPageIndex(): Promise<Map<number, Verse[]>> {
+  if (pageIndexCache) return pageIndexCache;
+  const data = await loadLocalQuranData();
+  const index = new Map<number, Verse[]>();
+
+  for (let sNum = 1; sNum <= TOTAL_SURAHS; sNum++) {
+    const rows = data[String(sNum)];
+    if (!rows) continue;
+    const surahName = getSurahByNumber(sNum)?.name ?? `${sNum}`;
+    for (const [numberInSurah, arabicText, page, juz] of rows) {
+      let bucket = index.get(page);
+      if (!bucket) {
+        bucket = [];
+        index.set(page, bucket);
+      }
+      bucket.push({
+        numberInSurah,
+        arabicText,
+        surahNumber: sNum,
+        surahName,
+        page,
+        juz,
+      });
+    }
+  }
+
+  pageIndexCache = index;
+  return index;
+}
+
 interface SurahEditionResponse {
   code: number;
   status: string;
   data: {
-    ayahs: { numberInSurah: number; text: string }[];
+    ayahs: { numberInSurah: number; text: string; page?: number; juz?: number }[];
   };
 }
 
@@ -47,22 +102,11 @@ interface PageResponse {
     ayahs: {
       numberInSurah: number;
       text: string;
+      page?: number;
+      juz?: number;
       surah?: { number: number; name?: string };
     }[];
   };
-}
-
-interface SurahListResponse {
-  code: number;
-  status: string;
-  data: {
-    number: number;
-    name: string;
-    englishName: string;
-    englishNameTranslation: string;
-    numberOfAyahs: number;
-    revelationType: string;
-  }[];
 }
 
 function buildUrl(path: string): string {
@@ -81,12 +125,59 @@ async function fetchJson<T>(url: string): Promise<T> {
   }
 }
 
-/** تنظيف النص من رمز BOM والمسافات الزائدة */
 function cleanArabicText(text: string): string {
   return text.replace(/^\uFEFF/, '').trim();
 }
 
-/** تحويل رقم إلى الأرقام العربية (٠-٩) لعرض أرقام الآيات */
+const BISMILLAH_PREFIX_RE =
+  /^ب[\u064B-\u065F\u0670\u06D6-\u06ED]*س[\u064B-\u065F\u0670\u06D6-\u06ED]*م[\u064B-\u065F\u0670\u06D6-\u06ED]*\s+[اٱ]ل[\u064B-\u065F\u0670\u06D6-\u06ED]*ل[\u064B-\u065F\u0670\u06D6-\u06ED]*ه[\u064B-\u065F\u0670\u06D6-\u06ED]*\s+[اٱ]ل[\u064B-\u065F\u0670\u06D6-\u06ED]*ر[\u064B-\u065F\u0670\u06D6-\u06ED]*ح[\u064B-\u065F\u0670\u06D6-\u06ED]*م[\u064B-\u065F\u0670\u06D6-\u06ED]*ن[\u064B-\u065F\u0670\u06D6-\u06ED]*\s+[اٱ]ل[\u064B-\u065F\u0670\u06D6-\u06ED]*ر[\u064B-\u065F\u0670\u06D6-\u06ED]*ح[\u064B-\u065F\u0670\u06D6-\u06ED]*ي[\u064B-\u065F\u0670\u06D6-\u06ED]*م[\u064B-\u065F\u0670\u06D6-\u06ED]*\s*/u;
+
+export function stripLeadingBismillah(
+  text: string,
+  surahNumber: number,
+  numberInSurah: number
+): string {
+  const cleaned = cleanArabicText(text);
+  if (surahNumber !== 1 && surahNumber !== 9 && numberInSurah === 1) {
+    const withoutBismillah = cleaned.replace(BISMILLAH_PREFIX_RE, '').trim();
+    return withoutBismillah || cleaned;
+  }
+  return cleaned;
+}
+
+export function cleanSurahName(name: string, surahNumber?: number): string {
+  const local = surahNumber ? getSurahByNumber(surahNumber)?.name : undefined;
+  if (local) return local;
+  return cleanArabicText(name)
+    .replace(
+      /^س[\u064B-\u065F\u0670\u06D6-\u06ED]*و[\u064B-\u065F\u0670\u06D6-\u06ED]*ر[\u064B-\u065F\u0670\u06D6-\u06ED]*ة[\u064B-\u065F\u0670\u06D6-\u06ED]*\s+/u,
+      ''
+    )
+    .trim();
+}
+
+export function normalizeArabicText(text: string): string {
+  return text
+    .replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, '')
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/[ىئ]/g, 'ي')
+    .replace(/ؤ/g, 'و')
+    .replace(/^سوره\s+/, '')
+    .trim()
+    .toLowerCase();
+}
+
+export function parseArabicOrLatinNumber(input: string): number | null {
+  const normalized = input
+    .trim()
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+  if (!/^\d+$/.test(normalized)) return null;
+  const num = Number(normalized);
+  return Number.isFinite(num) ? num : null;
+}
+
 export function toArabicDigits(num: number): string {
   const digits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
   return num
@@ -104,55 +195,171 @@ export function clampPageNumber(pageNumber: number): number {
   return Math.min(Math.max(Math.round(pageNumber) || 1, 1), TOTAL_PAGES);
 }
 
-/** جلب قائمة السور الـ114 مع رجوع لأسماء قابلة للعرض عند فشل الرد */
 export async function fetchSurahList(): Promise<SurahMeta[]> {
-  const json = await fetchJson<SurahListResponse>(buildUrl('/surah'));
-  const list = json.data ?? [];
-  return list.map((s) => ({
-    number: s.number,
-    name: s.name,
-    englishName: s.englishName,
-    englishTranslation: s.englishNameTranslation,
-    revelationType: s.revelationType === 'Medinan' ? 'Medinan' : 'Meccan',
-    numberOfAyahs: s.numberOfAyahs,
-  }));
+  return SURAHS;
 }
 
-/** جلب نص سورة كاملة بالرسم العثماني */
 export async function fetchSurahVerses(surahNumber: number): Promise<SurahTextResult> {
   const safeNumber = clampSurahNumber(surahNumber);
+  const surahName = getSurahByNumber(safeNumber)?.name ?? `${safeNumber}`;
+
+  try {
+    const localData = await loadLocalQuranData();
+    const rows = localData[String(safeNumber)];
+    if (rows && rows.length > 0) {
+      const verses: Verse[] = rows.map(([numberInSurah, arabicText, page, juz]) => ({
+        numberInSurah,
+        arabicText,
+        surahNumber: safeNumber,
+        surahName,
+        page,
+        juz,
+      }));
+      return { verses, surahName };
+    }
+  } catch {
+    // Fall through to remote API if bundled JSON is unavailable
+  }
+
   const json = await fetchJson<SurahEditionResponse>(
     buildUrl(`/surah/${safeNumber}/quran-uthmani`)
   );
 
   const ayahs = json.data?.ayahs ?? [];
-  const surahName = getSurahByNumber(safeNumber)?.name ?? `سورة ${safeNumber}`;
-
   const verses: Verse[] = ayahs.map((ayah) => ({
     numberInSurah: ayah.numberInSurah,
-    arabicText: cleanArabicText(ayah.text),
+    arabicText: stripLeadingBismillah(
+      ayah.text,
+      safeNumber,
+      ayah.numberInSurah
+    ),
     surahNumber: safeNumber,
     surahName,
+    page: ayah.page,
+    juz: ayah.juz,
   }));
 
   return { verses, surahName };
 }
 
-/** جلب نص صفحة مصحفية (قد تضم بداية عدة سور) */
 export async function fetchPageVerses(pageNumber: number): Promise<SurahTextResult> {
   const safeNumber = clampPageNumber(pageNumber);
+
+  try {
+    const pageIndex = await getLocalPageIndex();
+    const localVerses = pageIndex.get(safeNumber);
+    if (localVerses && localVerses.length > 0) {
+      return {
+        verses: localVerses,
+        surahName: localVerses[0]!.surahName,
+      };
+    }
+  } catch {
+    // Fall through to remote API if bundled JSON is unavailable
+  }
+
   const json = await fetchJson<PageResponse>(
     buildUrl(`/page/${safeNumber}/quran-uthmani`)
   );
 
   const ayahs = json.data?.ayahs ?? [];
-  const verses: Verse[] = ayahs.map((ayah) => ({
-    numberInSurah: ayah.numberInSurah,
-    arabicText: cleanArabicText(ayah.text),
-    surahNumber: ayah.surah?.number ?? 0,
-    surahName: ayah.surah?.name ?? '',
-  }));
+  const verses: Verse[] = ayahs.map((ayah) => {
+    const sNum = ayah.surah?.number ?? 0;
+    const sName = cleanSurahName(ayah.surah?.name ?? '', sNum);
+    return {
+      numberInSurah: ayah.numberInSurah,
+      arabicText: stripLeadingBismillah(ayah.text, sNum, ayah.numberInSurah),
+      surahNumber: sNum,
+      surahName: sName,
+      page: ayah.page ?? safeNumber,
+      juz: ayah.juz,
+    };
+  });
 
-  const firstName = verses[0]?.surahName ?? `صفحة ${safeNumber}`;
+  const firstName = verses[0]?.surahName || `صفحة ${safeNumber}`;
   return { verses, surahName: firstName };
+}
+
+export async function fetchSurahTafsir(
+  surahNumber: number
+): Promise<Record<number, string>> {
+  const safeNumber = clampSurahNumber(surahNumber);
+
+  try {
+    const localTafsir = await loadLocalTafsirData();
+    const entries = localTafsir[String(safeNumber)];
+    if (entries && entries.length > 0) {
+      const map: Record<number, string> = {};
+      entries.forEach((text, idx) => {
+        map[idx + 1] = text;
+      });
+      return map;
+    }
+  } catch {
+    // Fall through to remote API
+  }
+
+  const json = await fetchJson<SurahEditionResponse>(
+    buildUrl(`/surah/${safeNumber}/ar.muyassar`)
+  );
+
+  const map: Record<number, string> = {};
+  for (const ayah of json.data?.ayahs ?? []) {
+    map[ayah.numberInSurah] = cleanArabicText(ayah.text);
+  }
+  return map;
+}
+
+export async function fetchMultiSurahTafsir(
+  surahNumbers: number[]
+): Promise<Record<string, string>> {
+  const unique = Array.from(
+    new Set(surahNumbers.filter((n) => n >= 1 && n <= TOTAL_SURAHS))
+  );
+  const entries = await Promise.all(
+    unique.map(async (sNum) => {
+      const map = await fetchSurahTafsir(sNum);
+      return { sNum, map };
+    })
+  );
+
+  const combined: Record<string, string> = {};
+  for (const { sNum, map } of entries) {
+    for (const [ayahNum, text] of Object.entries(map)) {
+      combined[`${sNum}-${ayahNum}`] = text;
+    }
+  }
+  return combined;
+}
+
+export async function searchQuranVerses(
+  rawQuery: string,
+  limit = 20
+): Promise<QuranSearchHit[]> {
+  const normQuery = normalizeArabicText(rawQuery);
+  if (normQuery.length < 3) return [];
+
+  const data = await loadLocalQuranData();
+  const hits: QuranSearchHit[] = [];
+
+  for (let sNum = 1; sNum <= TOTAL_SURAHS; sNum++) {
+    const rows = data[String(sNum)];
+    if (!rows) continue;
+    const surahName = getSurahByNumber(sNum)?.name ?? `${sNum}`;
+
+    for (const [numberInSurah, arabicText, page] of rows) {
+      if (normalizeArabicText(arabicText).includes(normQuery)) {
+        hits.push({
+          surahNumber: sNum,
+          surahName,
+          numberInSurah,
+          arabicText,
+          page,
+        });
+        if (hits.length >= limit) return hits;
+      }
+    }
+  }
+
+  return hits;
 }

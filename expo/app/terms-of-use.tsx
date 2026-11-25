@@ -1,33 +1,26 @@
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  I18nManager,
   Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
-import { ArrowLeft, ArrowRight, MessageCircle } from 'lucide-react-native';
+import { FileText, MessageCircle } from 'lucide-react-native';
+import { UnifiedHeader } from '@/components/UnifiedHeader';
+import { ThemedBackground } from '@/components/ThemedBackground';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
+import { useTheme } from '@/theme/ThemeProvider';
 import { contactViaWhatsApp } from '@/utils/globalUtils';
-
-const GOLD = '#D4A853';
-const DEEP_GREEN = '#1B4332';
-const IVORY = '#F7F4EE';
-const CARD_WHITE = '#FFFFFF';
-const TEXT_DARK = '#2C3E2D';
-const TEXT_MUTED = '#8A9B91';
+import { androidTextFix } from '@/utils/androidOptimizations';
 
 export default function TermsOfUseScreen() {
-  console.log('[TermsOfUse] Screen rendered');
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { t } = useLanguageStore();
-
-  const isRTL = I18nManager.isRTL;
-  const BackIcon = isRTL ? ArrowLeft : ArrowRight;
+  const theme = useTheme();
 
   const handleBack = () => {
     try {
@@ -41,191 +34,138 @@ export default function TermsOfUseScreen() {
     }
   };
 
+  const sections = [
+    { title: t('termsAcceptTitle'), text: t('termsAcceptText') },
+    { title: t('termsServiceTitle'), text: t('termsServiceText') },
+    { title: t('termsUserTitle'), text: t('termsUserText') },
+    { title: t('termsIPTitle'), text: t('termsIPText') },
+    { title: t('termsDisclaimerTitle'), text: t('termsDisclaimerText') },
+    { title: t('termsLiabilityTitle'), text: t('termsLiabilityText') },
+    { title: t('termsIAPTitle'), text: t('termsIAPText') },
+    { title: t('termsModifyTitle'), text: t('termsModifyText') },
+    { title: t('termsContactTitle'), text: t('termsContactText') },
+  ];
+
+  const headingColor = theme.isGolden ? theme.secondary : theme.text;
+  const bodyColor = theme.isGolden
+    ? '#EFE5C8'
+    : theme.isDarkLike
+      ? '#CBD5CE'
+      : '#46574F';
+
   return (
-    <View
-      style={styles.container}
-      testID="terms-of-use-screen"
-      accessibilityLabel="Terms of Use Screen"
-      accessibilityHint="Read our terms of use"
-    >
-      <View style={[styles.header, { paddingTop: insets.top }]}>
-        <View style={styles.headerRow}>
-          <View style={styles.headerSpacer} />
-          <Text style={styles.headerTitle}>{t('terms')}</Text>
-          <TouchableOpacity
-            onPress={handleBack}
-            style={styles.actionButton}
-            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            testID="terms-back-button"
-            accessibilityRole="button"
-            accessibilityLabel={t('back') || 'Back'}
-          >
-            <BackIcon size={22} color="#fff" />
-          </TouchableOpacity>
-        </View>
-        <View style={styles.headerOrnament}>
-          <View style={styles.ornamentLine} />
-          <View style={styles.ornamentDiamond} />
-          <View style={styles.ornamentLine} />
-        </View>
-      </View>
+    <ThemedBackground testID="terms-of-use-screen">
+      <UnifiedHeader title={t('terms') || 'شروط الاستخدام'} onBack={handleBack} />
 
       <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 40 }]}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: insets.bottom + 36 },
+        ]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.card}>
-          <Text style={styles.lastUpdated}>{t('lastUpdated')}</Text>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: theme.card, borderColor: theme.border },
+          ]}
+        >
+          <View style={[styles.cardHeader, { borderBottomColor: theme.border }]}>
+            <FileText size={22} color={theme.isGolden ? theme.secondary : '#7656A8'} />
+            <View style={styles.headerText}>
+              <Text style={[styles.title, { color: theme.text }, androidTextFix]}>
+                {t('terms') || 'شروط الاستخدام'}
+              </Text>
+              <Text style={[styles.sub, { color: theme.textSecondary }, androidTextFix]}>
+                {t('lastUpdated') || 'آخر تحديث: 2025'}
+              </Text>
+            </View>
+          </View>
 
-          <Text style={styles.sectionHeading}>{t('termsAcceptTitle')}</Text>
-          <Text style={styles.bodyText}>{t('termsAcceptText')}</Text>
-
-          <Text style={styles.sectionHeading}>{t('termsServiceTitle')}</Text>
-          <Text style={styles.bodyText}>{t('termsServiceText')}</Text>
-
-          <Text style={styles.sectionHeading}>{t('termsUserTitle')}</Text>
-          <Text style={styles.bodyText}>{t('termsUserText')}</Text>
-
-          <Text style={styles.sectionHeading}>{t('termsIPTitle')}</Text>
-          <Text style={styles.bodyText}>{t('termsIPText')}</Text>
-
-          <Text style={styles.sectionHeading}>{t('termsDisclaimerTitle')}</Text>
-          <Text style={styles.bodyText}>{t('termsDisclaimerText')}</Text>
-
-          <Text style={styles.sectionHeading}>{t('termsLiabilityTitle')}</Text>
-          <Text style={styles.bodyText}>{t('termsLiabilityText')}</Text>
-
-          <Text style={styles.sectionHeading}>{t('termsIAPTitle')}</Text>
-          <Text style={styles.bodyText}>{t('termsIAPText')}</Text>
-
-          <Text style={styles.sectionHeading}>{t('termsModifyTitle')}</Text>
-          <Text style={styles.bodyText}>{t('termsModifyText')}</Text>
-
-          <Text style={styles.sectionHeading}>{t('termsTerminationTitle')}</Text>
-          <Text style={styles.bodyText}>{t('termsTerminationText')}</Text>
-
-          <Text style={styles.sectionHeading}>{t('termsContactTitle')}</Text>
+          <View style={styles.sections}>
+            {sections.map((sec, idx) => (
+              <View key={idx} style={styles.secBlock}>
+                <Text style={[styles.secHeading, { color: headingColor }, androidTextFix]}>
+                  {sec.title}
+                </Text>
+                <Text style={[styles.secBody, { color: bodyColor }, androidTextFix]}>
+                  {sec.text}
+                </Text>
+              </View>
+            ))}
+          </View>
 
           <TouchableOpacity
-            style={styles.whatsappButton}
+            style={[styles.whatsappBtn, { backgroundColor: '#25D366' }]}
             onPress={contactViaWhatsApp}
-            activeOpacity={0.7}
-            testID="terms-whatsapp-button"
-            accessibilityRole="button"
-            accessibilityLabel="Contact via WhatsApp"
+            activeOpacity={0.8}
           >
-            <MessageCircle size={20} color="#fff" />
-            <Text style={styles.whatsappButtonText}>WhatsApp</Text>
+            <MessageCircle size={18} color="#FFFFFF" />
+            <Text style={styles.whatsappText}>
+              {t('contactUsWhatsApp') || 'تواصل عبر واتساب'}
+            </Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
-    </View>
+    </ThemedBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: IVORY,
-  },
-  header: {
-    backgroundColor: DEEP_GREEN,
-    paddingBottom: 20,
-    alignItems: 'center',
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    width: '100%',
-    paddingHorizontal: 16,
-    paddingTop: 18,
-  },
-  headerSpacer: {
-    width: 40,
-  },
-  actionButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  headerTitle: {
-    fontSize: 22,
-    fontWeight: '700' as const,
-    color: '#fff',
-    letterSpacing: 0.5,
-  },
-  headerOrnament: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 8,
-    gap: 8,
-  },
-  ornamentLine: {
-    width: 32,
-    height: 1,
-    backgroundColor: GOLD,
-    opacity: 0.6,
-  },
-  ornamentDiamond: {
-    width: 6,
-    height: 6,
-    backgroundColor: GOLD,
-    transform: [{ rotate: '45deg' }],
-  },
-  scrollView: {
-    flex: 1,
-  },
   scrollContent: {
-    paddingHorizontal: 16,
-    paddingTop: 20,
+    paddingHorizontal: 14,
+    paddingTop: 12,
   },
   card: {
-    backgroundColor: CARD_WHITE,
-    borderRadius: 18,
-    padding: 20,
-    elevation: 2,
+    borderRadius: 22,
+    borderWidth: 1,
+    padding: 18,
+    gap: 14,
   },
-  lastUpdated: {
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+  },
+  headerText: {
+    flex: 1,
+  },
+  title: {
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  sub: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  sections: {
+    gap: 14,
+  },
+  secBlock: {
+    gap: 4,
+  },
+  secHeading: {
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  secBody: {
     fontSize: 13,
-    color: TEXT_MUTED,
-    marginBottom: 20,
-    textAlign: 'center',
+    lineHeight: 20,
   },
-  sectionHeading: {
-    fontSize: 17,
-    fontWeight: '700' as const,
-    color: DEEP_GREEN,
-    marginTop: 22,
-    marginBottom: 8,
-  },
-  bodyText: {
-    fontSize: 15,
-    lineHeight: 24,
-    color: TEXT_DARK,
-  },
-  whatsappButton: {
+  whatsappBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#25D366',
+    gap: 8,
+    paddingVertical: 12,
     borderRadius: 14,
-    paddingVertical: 14,
-    paddingHorizontal: 24,
-    marginTop: 18,
-    gap: 10,
-    elevation: 4,
+    marginTop: 4,
   },
-  whatsappButtonText: {
-    fontSize: 16,
-    fontWeight: '600' as const,
-    color: '#fff',
-    letterSpacing: 0.3,
+  whatsappText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
   },
 });

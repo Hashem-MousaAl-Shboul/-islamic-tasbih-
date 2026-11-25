@@ -133,6 +133,32 @@ async function scheduleReminder(
   }
 }
 
+export async function sendAdhanNotification(title: string, body: string, tag?: string): Promise<void> {
+  if (isExpoGo() || Platform.OS === 'web') return;
+  const mod = loadNotificationsModule();
+  if (!mod) return;
+  try {
+    await ensureAndroidChannel();
+    await mod.Notifications.scheduleNotificationAsync({
+      identifier: tag || `adhan-${Date.now()}`,
+      content: {
+        title,
+        body,
+        sound: 'default',
+        ...(Platform.OS === 'android' && {
+          channelId: 'adhkar-reminders',
+          priority: mod.Notifications.AndroidNotificationPriority.HIGH,
+          color: ACCENT_COLOR,
+          autoDismiss: true,
+        }),
+      },
+      trigger: null,
+    });
+  } catch (e) {
+    console.log(NOTIF_TAG, 'Error sending adhan notification:', e);
+  }
+}
+
 export async function sendTestNotification(): Promise<void> {
   if (isExpoGo()) return;
   const mod = loadNotificationsModule();

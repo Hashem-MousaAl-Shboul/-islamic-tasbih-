@@ -89,13 +89,13 @@ export const DHIKR_CATEGORIES: DhikrCategory[] = [
     id: "sleep",
     name: "Sleep",
     nameArabic: "النوم",
-    icon: "moon",
+    icon: "bed",
   },
   {
     id: "wakeup",
     name: "Wake Up",
     nameArabic: "الاستيقاظ",
-    icon: "sun",
+    icon: "sunrise",
   },
 ];
 

@@ -1,39 +1,56 @@
 import React, { useEffect, useMemo } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
   ActivityIndicator,
+  StyleSheet,
+  Text,
   TouchableOpacity,
+  View,
 } from 'react-native';
+import { Bookmark, Check, Copy } from 'lucide-react-native';
+import { IslamicStarEmblem } from '@/components/IslamicStarEmblem';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useQuranAudio } from '@/hooks/useQuranAudio';
+import type { ReaderDisplayMode } from '@/hooks/useQuranStore';
+import { useTheme } from '@/theme/ThemeProvider';
+import { cleanSurahName, toArabicDigits, type Verse } from '@/utils/quranApi';
 import { getSurahByNumber, getSurahTypeLabel, TOTAL_PAGES } from '@/utils/quranData';
-import { toArabicDigits, type Verse } from '@/utils/quranApi';
 import { androidTextFix } from '@/utils/androidOptimizations';
 
-// ثيم «القرآن» المرجعي (أخضر مريمي فاتح)
-const GREEN_DARK = '#3E6B54';
-const AYAH_CARD_BG = '#F1F5EB';
-const AYAH_CARD_BORDER = 'rgba(62,107,84,0.12)';
-const CARD_WHITE = '#FFFFFF';
-const TEXT_DARK = '#2F3B33';
-const TEXT_MUTED = '#7C8A7E';
-
 interface FullSurahDisplayProps {
-  /** رقم السورة (1-114) — يُتجاهل إذا مُرّرت صفحة */
   surahNumber?: number;
-  /** رقم الصفحة المصحفية (1-604) */
   pageNumber?: number;
+  verses?: Verse[];
+  fontSize?: number;
+  selectedAyah?: number;
+  selectedSurah?: number;
+  displayMode?: ReaderDisplayMode;
+  tafsirMap?: Record<string, string>;
+  tafsirLoading?: boolean;
+  isBookmarked?: (surahNum: number, ayahNum: number) => boolean;
+  onSelectAyah?: (ayahNumber: number, surahNum: number) => void;
+  onToggleBookmark?: (verse: Verse) => void;
+  onCopyVerse?: (verse: Verse) => void;
+  copiedAyahKey?: string | null;
 }
 
-/**
- * شاشة عرض السورة/الصفحة كاملة: تطلب النص من useQuranAudio (الجسر الوحيد)،
- * وتعرض: جارٍ التحميل → اسم السورة وعدد الآيات، ثم كل آية في بطاقة مستقلة
- * (بطاقة خضراء فاتحة + شارة رقم الآية الدائرية) على طراز تصميم Al-Quran Pro.
- */
-export default function FullSurahDisplay({ surahNumber, pageNumber }: FullSurahDisplayProps) {
+export default function FullSurahDisplay({
+  surahNumber,
+  pageNumber,
+  verses: passedVerses,
+  fontSize = 24,
+  selectedAyah,
+  selectedSurah,
+  displayMode = 'verses',
+  tafsirMap = {},
+  tafsirLoading = false,
+  isBookmarked,
+  onSelectAyah,
+  onToggleBookmark,
+  onCopyVerse,
+  copiedAyahKey,
+}: FullSurahDisplayProps) {
   const { t } = useLanguageStore();
+  const theme = useTheme();
   const {
     surahText,
     isLoadingText,
@@ -51,248 +68,409 @@ export default function FullSurahDisplay({ surahNumber, pageNumber }: FullSurahD
   const isPageMode = safePageNumber !== undefined;
   const safeSurahNumber = Math.min(Math.max(surahNumber ?? 1, 1), 114);
 
-  // طلب البيانات من المخزن عند تغيّر الهدف
   useEffect(() => {
+    if (passedVerses) return;
     if (isPageMode) {
       loadPageText(safePageNumber);
     } else {
       loadSurahText(safeSurahNumber);
     }
-  }, [isPageMode, safePageNumber, safeSurahNumber, loadPageText, loadSurahText]);
+  }, [passedVerses, isPageMode, safePageNumber, safeSurahNumber, loadPageText, loadSurahText]);
 
   const surahMeta = useMemo(
     () => (isPageMode ? null : getSurahByNumber(safeSurahNumber)),
     [isPageMode, safeSurahNumber]
   );
 
-  const verses = surahText?.verses;
+  const verseList = passedVerses ?? surahText?.verses ?? [];
 
-  // فواصل أسماء السور في وضع الصفحة: تظهر عند تغيّر السورة داخل الصفحة
   const surahChangeIndices = useMemo(() => {
-    if (!verses) return new Set<number>();
     const changed = new Set<number>();
     let prev = 0;
-    verses.forEach((v: Verse, i: number) => {
+    verseList.forEach((v, i) => {
       if (v.surahNumber !== prev) {
         changed.add(i);
         prev = v.surahNumber;
       }
     });
     return changed;
-  }, [verses]);
+  }, [verseList]);
 
-  if (isLoadingText) {
+  if (!passedVerses && isLoadingText) {
     return (
       <View style={styles.centerContent}>
-        <ActivityIndicator size="large" color={GREEN_DARK} />
-        <Text style={[styles.loadingText, androidTextFix]}>{t('loadingVerses')}</Text>
+        <ActivityIndicator size="large" color={theme.secondary} />
+        <Text style={[styles.loadingText, { color: theme.textSecondary }, androidTextFix]}>
+          {t('loadingVerses')}
+        </Text>
       </View>
     );
   }
 
-  if (isTextError || surahText === null || !surahText.verses) {
+  if (!passedVerses && (isTextError || surahText === null || !surahText.verses)) {
     return (
       <View style={styles.centerContent}>
         <Text style={[styles.errorText, androidTextFix]}>{t('errorLoadingVerses')}</Text>
         <TouchableOpacity
-          style={styles.retryButton}
+          style={[styles.retryButton, { backgroundColor: theme.buttonBg }]}
           onPress={retryText}
           disabled={isTextFetching}
           activeOpacity={0.8}
-          accessibilityRole="button"
-          accessibilityLabel={t('retry')}
         >
           {isTextFetching ? (
-            <ActivityIndicator size="small" color={CARD_WHITE} />
+            <ActivityIndicator size="small" color={theme.buttonText} />
           ) : (
-            <Text style={[styles.retryButtonText, androidTextFix]}>{t('retry')}</Text>
+            <Text style={[styles.retryButtonText, { color: theme.buttonText }, androidTextFix]}>
+              {t('retry')}
+            </Text>
           )}
         </TouchableOpacity>
       </View>
     );
   }
 
-  const verseList = surahText.verses;
+  const cardBg = theme.card;
+  const borderCol = theme.border;
+  const accent = theme.secondary;
 
   return (
-    <View>
-      <View style={styles.surahHeader}>
-        <View style={styles.surahMetaRow}>
+    <View style={styles.container}>
+      {/* Header Banner */}
+      <View
+        style={[
+          styles.surahBanner,
+          { backgroundColor: cardBg, borderColor: borderCol },
+        ]}
+      >
+        <View style={styles.bannerTop}>
+          <IslamicStarEmblem size={26} color={accent} />
+          <Text style={[styles.surahBannerTitle, { color: theme.text }, androidTextFix]}>
+            {isPageMode
+              ? `${t('page') || 'صفحة'} ${toArabicDigits(safePageNumber)}`
+              : cleanSurahName(surahMeta?.name ?? surahText?.surahName ?? '', safeSurahNumber)}
+          </Text>
+          <IslamicStarEmblem size={26} color={accent} />
+        </View>
+        <View style={styles.metaRow}>
           {isPageMode ? (
-            <>
-              <View style={styles.metaPill}>
-                <Text style={[styles.metaPillText, androidTextFix]}>
-                  {t('page')} {safePageNumber}
-                </Text>
-              </View>
-              <View style={styles.metaPill}>
-                <Text style={[styles.metaPillText, androidTextFix]}>
-                  {safePageNumber} / {TOTAL_PAGES}
-                </Text>
-              </View>
-            </>
+            <Text style={[styles.metaPillText, { color: theme.textSecondary }]}>
+              {safePageNumber} / {TOTAL_PAGES}
+            </Text>
           ) : (
             <>
-              <View style={styles.metaPill}>
-                <Text style={[styles.metaPillText, androidTextFix]}>
-                  {surahMeta?.name ?? surahText.surahName}
+              {surahMeta && (
+                <Text style={[styles.metaPillText, { color: theme.textSecondary }]}>
+                  {getSurahTypeLabel(surahMeta.revelationType)}
                 </Text>
-              </View>
-              {surahMeta ? (
-                <View style={styles.metaPill}>
-                  <Text style={[styles.metaPillText, androidTextFix]}>
-                    {getSurahTypeLabel(surahMeta.revelationType)}
-                  </Text>
-                </View>
-              ) : null}
-              <View style={styles.metaPill}>
-                <Text style={[styles.metaPillText, androidTextFix]}>
-                  {surahMeta?.numberOfAyahs ?? verseList.length} {t('ayahs')}
-                </Text>
-              </View>
+              )}
+              <Text style={[styles.metaPillText, { color: accent }]}>·</Text>
+              <Text style={[styles.metaPillText, { color: theme.textSecondary }]}>
+                {surahMeta?.numberOfAyahs ?? verseList.length} {t('ayahs') || 'آية'}
+              </Text>
             </>
           )}
         </View>
+        {!isPageMode && safeSurahNumber !== 1 && safeSurahNumber !== 9 && (
+          <Text style={[styles.bismillahText, { color: accent }, androidTextFix]}>
+            بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
+          </Text>
+        )}
       </View>
 
-      {verseList.map((item: Verse, index: number) => (
-        <React.Fragment key={`verse-${item.surahNumber}-${item.numberInSurah}`}>
-          {isPageMode && surahChangeIndices.has(index) && index > 0 && (
-            <View style={styles.surahDivider}>
-              <View style={styles.surahDividerLine} />
-              <View style={styles.surahDividerPill}>
-                <Text style={[styles.surahDividerText, androidTextFix]} numberOfLines={1}>
-                  {item.surahName}
+      {displayMode === 'mushaf' ? (
+        <View
+          style={[
+            styles.mushafSheet,
+            { backgroundColor: cardBg, borderColor: borderCol },
+          ]}
+        >
+          <Text
+            style={[
+              styles.mushafText,
+              { color: theme.text, fontSize, lineHeight: Math.round(fontSize * 1.95) },
+              androidTextFix,
+            ]}
+          >
+            {verseList.map((item) => (
+              <Text
+                key={`m-${item.surahNumber}-${item.numberInSurah}`}
+                onPress={() => onSelectAyah?.(item.numberInSurah, item.surahNumber)}
+                style={
+                  selectedAyah === item.numberInSurah &&
+                  (selectedSurah === undefined || selectedSurah === item.surahNumber)
+                    ? { backgroundColor: theme.primaryLight }
+                    : undefined
+                }
+              >
+                {item.arabicText}{' '}
+                <Text style={[styles.mushafBadge, { color: accent }]}>
+                  ﴿{toArabicDigits(item.numberInSurah)}﴾{' '}
                 </Text>
-              </View>
-              <View style={styles.surahDividerLine} />
-            </View>
-          )}
-          <View style={styles.ayahCard}>
-            <View style={styles.ayahBadge}>
-              <Text style={[styles.ayahBadgeText, androidTextFix]}>
-                {toArabicDigits(item.numberInSurah)}
               </Text>
-            </View>
-            <Text style={[styles.ayahArabicText, androidTextFix]}>{item.arabicText}</Text>
-          </View>
-        </React.Fragment>
-      ))}
+            ))}
+          </Text>
+        </View>
+      ) : (
+        verseList.map((item, index) => {
+          const isSelected =
+            selectedAyah === item.numberInSurah &&
+            (selectedSurah === undefined || selectedSurah === item.surahNumber);
+          const bookmarked = isBookmarked?.(item.surahNumber, item.numberInSurah) ?? false;
+          const ayahKey = `${item.surahNumber}-${item.numberInSurah}`;
+          const copied = copiedAyahKey === ayahKey;
+          const tafsirText = tafsirMap[ayahKey] ?? tafsirMap[String(item.numberInSurah)];
+
+          return (
+            <React.Fragment key={`verse-${ayahKey}`}>
+              {isPageMode && surahChangeIndices.has(index) && index > 0 && (
+                <View style={styles.surahDivider}>
+                  <View style={[styles.surahDividerLine, { backgroundColor: borderCol }]} />
+                  <View
+                    style={[
+                      styles.surahDividerPill,
+                      { backgroundColor: theme.cardElevated, borderColor: borderCol },
+                    ]}
+                  >
+                    <Text style={[styles.surahDividerText, { color: accent }, androidTextFix]}>
+                      {item.surahName}
+                    </Text>
+                  </View>
+                  <View style={[styles.surahDividerLine, { backgroundColor: borderCol }]} />
+                </View>
+              )}
+
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => onSelectAyah?.(item.numberInSurah, item.surahNumber)}
+                style={[
+                  styles.ayahCard,
+                  {
+                    backgroundColor: isSelected ? theme.primaryLight : cardBg,
+                    borderColor: isSelected ? accent : borderCol,
+                  },
+                ]}
+              >
+                <View style={styles.ayahTopRow}>
+                  <View
+                    style={[
+                      styles.ayahBadge,
+                      {
+                        backgroundColor: theme.cardElevated,
+                        borderColor: accent,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.ayahBadgeText, { color: accent }]}>
+                      {toArabicDigits(item.numberInSurah)}
+                    </Text>
+                  </View>
+
+                  <View style={styles.ayahActions}>
+                    {onToggleBookmark && (
+                      <TouchableOpacity
+                        onPress={() => onToggleBookmark(item)}
+                        style={styles.iconBtn}
+                      >
+                        <Bookmark
+                          size={15}
+                          color={bookmarked ? accent : theme.textSecondary}
+                          fill={bookmarked ? accent : 'none'}
+                        />
+                      </TouchableOpacity>
+                    )}
+                    {onCopyVerse && (
+                      <TouchableOpacity
+                        onPress={() => onCopyVerse(item)}
+                        style={styles.iconBtn}
+                      >
+                        {copied ? (
+                          <Check size={15} color="#10B981" />
+                        ) : (
+                          <Copy size={15} color={theme.textSecondary} />
+                        )}
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+
+                <Text
+                  style={[
+                    styles.ayahArabicText,
+                    { color: theme.text, fontSize, lineHeight: Math.round(fontSize * 1.85) },
+                    androidTextFix,
+                  ]}
+                >
+                  {item.arabicText}
+                </Text>
+
+                {displayMode === 'tafsir' && (
+                  <View
+                    style={[
+                      styles.tafsirBox,
+                      { backgroundColor: theme.cardElevated, borderColor: borderCol },
+                    ]}
+                  >
+                    <Text style={[styles.tafsirLabel, { color: accent }, androidTextFix]}>
+                      التفسير الميسر
+                    </Text>
+                    <Text style={[styles.tafsirBody, { color: theme.textSecondary }, androidTextFix]}>
+                      {tafsirLoading && !tafsirText
+                        ? 'جارٍ تحميل التفسير...'
+                        : tafsirText || '—'}
+                    </Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+            </React.Fragment>
+          );
+        })
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  container: {
+    gap: 10,
+  },
   centerContent: {
-    minHeight: 300,
+    minHeight: 280,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 32,
     paddingVertical: 48,
   },
   loadingText: {
-    color: TEXT_MUTED,
-    fontSize: 15,
-    marginTop: 16,
+    fontSize: 14,
+    marginTop: 12,
   },
   errorText: {
     color: '#C0504D',
-    fontSize: 16,
+    fontSize: 15,
+    marginBottom: 14,
     textAlign: 'center',
-    marginBottom: 20,
   },
   retryButton: {
-    backgroundColor: GREEN_DARK,
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: 14,
-    minHeight: 44,
-    justifyContent: 'center',
+    paddingHorizontal: 22,
+    paddingVertical: 10,
+    borderRadius: 12,
   },
   retryButtonText: {
-    color: CARD_WHITE,
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: '700',
   },
-  surahHeader: {
-    alignItems: 'center',
-    paddingVertical: 16,
-    marginBottom: 8,
-  },
-  surahMetaRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  metaPill: {
-    backgroundColor: 'rgba(62,107,84,0.1)',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+  surahBanner: {
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(62,107,84,0.2)',
+    padding: 16,
+    alignItems: 'center',
+    gap: 6,
+  },
+  bannerTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  surahBannerTitle: {
+    fontSize: 22,
+    fontWeight: '800',
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   metaPillText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: GREEN_DARK,
+    fontWeight: '700',
+  },
+  bismillahText: {
+    fontSize: 18,
+    fontWeight: '700',
+    marginTop: 4,
+  },
+  mushafSheet: {
+    borderRadius: 22,
+    borderWidth: 1,
+    padding: 18,
+  },
+  mushafText: {
+    textAlign: 'right',
+    writingDirection: 'rtl',
+  },
+  mushafBadge: {
+    fontSize: 18,
+    fontWeight: '800',
   },
   surahDivider: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 10,
-    marginVertical: 14,
+    gap: 8,
+    marginVertical: 6,
   },
   surahDividerLine: {
     flex: 1,
     height: 1,
-    backgroundColor: 'rgba(62,107,84,0.2)',
   },
   surahDividerPill: {
-    backgroundColor: GREEN_DARK,
-    borderRadius: 12,
     paddingHorizontal: 14,
-    paddingVertical: 6,
-    maxWidth: '70%',
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
   },
   surahDividerText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: CARD_WHITE,
-    writingDirection: 'rtl',
-    textAlign: 'center',
+    fontSize: 13,
+    fontWeight: '800',
   },
   ayahCard: {
-    backgroundColor: AYAH_CARD_BG,
     borderRadius: 18,
-    padding: 18,
-    marginBottom: 12,
     borderWidth: 1,
-    borderColor: AYAH_CARD_BORDER,
+    padding: 14,
+    gap: 10,
+  },
+  ayahTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   ayahBadge: {
-    alignSelf: 'flex-end',
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    borderWidth: 1.5,
-    borderColor: GREEN_DARK,
-    justifyContent: 'center',
+    minWidth: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingHorizontal: 8,
     alignItems: 'center',
-    marginBottom: 10,
+    justifyContent: 'center',
   },
   ayahBadgeText: {
     fontSize: 13,
-    fontWeight: '700',
-    color: GREEN_DARK,
+    fontWeight: '800',
+  },
+  ayahActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  iconBtn: {
+    padding: 6,
   },
   ayahArabicText: {
-    fontSize: 24,
-    color: TEXT_DARK,
-    writingDirection: 'rtl',
     textAlign: 'right',
-    lineHeight: 48,
+    writingDirection: 'rtl',
+  },
+  tafsirBox: {
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 10,
+    gap: 4,
+  },
+  tafsirLabel: {
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  tafsirBody: {
+    fontSize: 13,
+    lineHeight: 20,
+    textAlign: 'right',
   },
 });

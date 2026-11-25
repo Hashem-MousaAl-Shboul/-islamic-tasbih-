@@ -185,7 +185,7 @@ const CompassStylePicker = memo(function CompassStylePicker({
     changeArrowColor,
   } = useCompassStyleStore();
 
-  const isDark = theme.mode === 'dark';
+  const isDark = theme.isDarkLike;
   const textColor = isDark ? TEXT_LIGHT : TEXT_DARK;
   const mutedColor = isDark ? TEXT_MUTED_LIGHT : TEXT_MUTED_DARK;
   const cardColor = isDark ? DARK_CARD : LIGHT_CARD;

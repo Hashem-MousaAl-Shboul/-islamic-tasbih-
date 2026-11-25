@@ -1,1332 +1,913 @@
-import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  Platform,
   Alert,
-  TouchableOpacity,
-  Pressable,
-  Switch,
   Image,
   Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
   TextInput,
-  ActivityIndicator,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import {
-  Globe,
-  Palette,
-  Vibrate,
-  Volume2,
-  Star,
-  Share2,
-  MessageCircle,
-  Shield,
-  FileText,
-  Trash2,
-  RotateCcw,
-  Moon,
-  Sun,
-  Info,
-  ChevronLeft,
-  Bell,
-  Sunrise,
-  Sunset,
-  Sun as SunIcon,
-  TrendingUp,
-  User,
-  LogOut,
-  Camera,
-  X,
-  Check,
-  Save,
-  ImageIcon,
-} from 'lucide-react-native';
-import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
-import * as ImagePicker from 'expo-image-picker';
-
+import * as Clipboard from 'expo-clipboard';
+import {
+  BarChart3,
+  Bell,
+  ChevronLeft,
+  Compass,
+  Crown,
+  Download,
+  FileText,
+  Globe,
+  Info,
+  LogIn,
+  LogOut,
+  MessageCircle,
+  Moon,
+  Palette,
+  RotateCcw,
+  Share2,
+  Shield,
+  Star,
+  Sun,
+  Sunrise,
+  Sunset,
+  Trash2,
+  Upload,
+  User,
+  Vibrate,
+  Volume2,
+  X,
+} from 'lucide-react-native';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
-import { useTasbihStore } from '@/hooks/useTasbihStore';
+import { useTasbihStore, type BackgroundThemeKey } from '@/hooks/useTasbihStore';
 import { useAuthStore } from '@/hooks/useAuthStore';
-import { rateApp, shareApp, contactViaWhatsApp } from '@/utils/globalUtils';
 import { useNotifications, sendTestNotification } from '@/hooks/useNotifications';
+import { useTheme, type ColorThemeKey, type ThemeMode } from '@/theme/ThemeProvider';
+import { UnifiedHeader } from '@/components/UnifiedHeader';
+import { ThemedBackground } from '@/components/ThemedBackground';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import { ColorThemePicker } from '@/components/ColorThemePicker';
+import CompassStylePicker from '@/components/CompassStylePicker';
 import AdBanner from '@/components/AdBanner';
-import { androidTextFix, androidRipple } from '@/utils/androidOptimizations';
-import UnifiedHeader from '@/components/UnifiedHeader';
-import { Colors } from '@/constants/colors';
-
-import { useTheme, type ColorThemeKey } from '@/theme/ThemeProvider';
-import type { BackgroundThemeKey } from '@/hooks/useTasbihStore';
-
-const SETTINGS_TAG = "[SettingsScreen]";
-
-function NotificationPreviewCard() {
-  const { t } = useLanguageStore();
-  const appName = Constants.expoConfig?.name ?? 'تسبيح';
-
-  return (
-    <View style={notificationPreviewStyles.container}>
-      <View style={notificationPreviewStyles.headerRow}>
-        <View style={notificationPreviewStyles.iconCircle}>
-          <SunIcon size={22} color="#FFFFFF" strokeWidth={2} />
-        </View>
-        <View style={notificationPreviewStyles.appInfo}>
-          <Text style={[notificationPreviewStyles.appName, androidTextFix]}>{appName}</Text>
-          <Text style={[notificationPreviewStyles.timeText, androidTextFix]}>{t('oneHourAgo')}</Text>
-        </View>
-      </View>
-      <View style={notificationPreviewStyles.body}>
-        <Text style={[notificationPreviewStyles.title, androidTextFix]}>{t('morningAdhkar')}</Text>
-        <Text style={[notificationPreviewStyles.bodyText, androidTextFix]}>{t('morningReminderBody')}</Text>
-      </View>
-    </View>
-  );
-}
-
-interface SettingsRowProps {
-  icon: React.ReactNode;
-  title: string;
-  subtitle?: string;
-  type: 'toggle' | 'select' | 'action';
-  value?: boolean | string;
-  onPress?: () => void;
-  onToggle?: () => void;
-  danger?: boolean;
-  isLast?: boolean;
-  disabled?: boolean;
-  badge?: string;
-}
-
-function SettingsRow({ icon, title, subtitle, type, value, onPress, onToggle, danger, isLast, disabled, badge }: SettingsRowProps) {
-  const theme = useTheme();
-  const handlePress = useCallback(() => {
-    if (disabled) return;
-    if (type === 'toggle' && onToggle) {
-      onToggle();
-    } else if (onPress) {
-      onPress();
-    }
-  }, [type, onToggle, onPress, disabled]);
-
-  const primaryColor = Colors.primary;
-
-  return (
-    <Pressable
-      style={[
-        styles.row,
-        !isLast && styles.rowBorder,
-        !isLast && { borderBottomColor: theme.border },
-        disabled && styles.rowDisabled,
-      ]}
-      onPress={handlePress}
-      accessibilityRole={type === 'toggle' ? 'switch' : 'button'}
-      accessibilityLabel={title}
-      accessibilityHint={subtitle}
-      accessibilityState={{ disabled: Boolean(disabled), checked: type === 'toggle' ? Boolean(value) : undefined }}
-      android_ripple={disabled ? undefined : androidRipple('rgba(27,67,50,0.06)')}
-      testID={`settings-row-${title}`}
-    >
-      <View style={styles.rowLeft}>
-        {badge ? (
-          <View style={styles.comingSoonBadge}>
-            <Text style={[styles.comingSoonText, androidTextFix]}>{badge}</Text>
-          </View>
-        ) : null}
-        {type === 'toggle' ? (
-          <Switch
-            value={Boolean(value)}
-            onValueChange={() => onToggle?.()}
-            trackColor={{
-              false: Platform.OS === 'android' ? '#d0d0d0' : 'rgba(0,0,0,0.08)',
-              true: primaryColor,
-            }}
-            thumbColor={Platform.OS === 'android' ? (value ? primaryColor : '#f4f3f4') : '#FFFFFF'}
-            ios_backgroundColor="rgba(0,0,0,0.08)"
-            style={Platform.OS === 'android' ? styles.switchAndroid : styles.switchIOS}
-            pointerEvents="none"
-          />
-        ) : null}
-        {type === 'select' && !badge ? (
-          <View style={styles.selectContainer}>
-            <ChevronLeft size={16} color={disabled ? '#78817B' : theme.textSecondary} />
-            <Text style={[styles.selectValue, { color: theme.textSecondary }, disabled && styles.selectValueDisabled, androidTextFix]}>{String(value ?? '')}</Text>
-          </View>
-        ) : null}
-        {type === 'action' ? (
-          <ChevronLeft size={18} color={danger ? '#D45050' : theme.textSecondary} />
-        ) : null}
-      </View>
-      <View style={styles.rowRight}>
-        <View style={styles.rowTextContainer}>
-          <Text style={[styles.rowTitle, { color: theme.text }, danger && styles.dangerText, disabled && styles.rowTitleDisabled, androidTextFix]}>{title}</Text>
-          {subtitle ? <Text style={[styles.rowSubtitle, { color: theme.textSecondary }, disabled && styles.rowSubtitleDisabled, androidTextFix]}>{subtitle}</Text> : null}
-        </View>
-        <View style={[styles.rowIcon, { backgroundColor: theme.mode === 'dark' ? '#2D3446' : "#FFFFF0" }, danger && styles.rowIconDanger, disabled && styles.rowIconDisabled]}>
-          {icon}
-        </View>
-      </View>
-    </Pressable>
-  );
-}
+import { hapticService, type HapticIntensity } from '@/utils/hapticService';
+import { contactViaWhatsApp, rateApp, shareApp } from '@/utils/globalUtils';
+import { androidTextFix } from '@/utils/androidOptimizations';
 
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
-  const theme = useTheme();
-  const { t, getCurrentLanguageInfo } = useLanguageStore();
-  const { settings, updateSettings, resetAllData } = useTasbihStore();
-  const { user, profile, logout, updateProfile, uploadProfilePhoto, deleteProfilePhoto } = useAuthStore();
   const router = useRouter();
-  const isDark = theme.mode === 'dark';
+  const theme = useTheme();
+  const { t, currentLanguage, getCurrentLanguageInfo } = useLanguageStore();
+  const isArabic = currentLanguage === 'ar' || currentLanguage === 'ur';
 
-  const [showLanguagePicker, setShowLanguagePicker] = useState<boolean>(false);
-  const [showColorPicker, setShowColorPicker] = useState<boolean>(false);
-  const [isEditing, setIsEditing] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [imageLoading, setImageLoading] = useState(false);
-  const [editName, setEditName] = useState('');
-  const [editPhotoURL, setEditPhotoURL] = useState<string | null>(null);
-  const [tempPhotoURL, setTempPhotoURL] = useState<string | null>(null);
-  const [showImageOptions, setShowImageOptions] = useState(false);
-  const [showImagePreview, setShowImagePreview] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState(0);
-
+  const {
+    tasbihItems,
+    settings,
+    dailyHistory,
+    updateSettings,
+    resetAllData,
+    importBackupData,
+  } = useTasbihStore();
+  const { user, profile, logout } = useAuthStore();
+  const isAuthenticated = Boolean(user);
   const {
     toggleNotifications,
     toggleMorningReminder,
     toggleEveningReminder,
     isExpoGoEnvironment,
   } = useNotifications();
-  const [notificationsLoading, setNotificationsLoading] = useState<boolean>(false);
 
-  const textColor = isDark ? Colors.dark.text : Colors.light.text;
-  const textSecondary = isDark ? Colors.dark.textSecondary : Colors.light.textSecondary;
-  const backgroundColor = isDark ? Colors.dark.background : Colors.light.background;
-  const surfaceColor = isDark ? Colors.dark.surface : Colors.light.surface;
-  const cardColor = isDark ? Colors.dark.card : Colors.light.surface;
-  const borderColor = isDark ? Colors.dark.border : Colors.light.border;
-  const primaryColor = Colors.primary;
+  const [showLanguagePicker, setShowLanguagePicker] = useState(false);
+  const [showColorPicker, setShowColorPicker] = useState(false);
+  const [showCompassPicker, setShowCompassPicker] = useState(false);
+  const [showImportModal, setShowImportModal] = useState(false);
+  const [importText, setImportText] = useState('');
+  const [notifLoading, setNotifLoading] = useState(false);
 
-  const displayName = profile?.name || user?.user_metadata?.full_name || user?.user_metadata?.name || t('user');
-  const displayEmail = profile?.email || user?.email || t('noEmail');
-  const photoURL = profile?.photoURL || user?.user_metadata?.avatar_url || user?.user_metadata?.picture || null;
+  const displayName =
+    profile?.name ||
+    (user?.user_metadata?.full_name as string | undefined) ||
+    (user?.user_metadata?.name as string | undefined) ||
+    t('user');
+  const displayEmail = profile?.email || user?.email || '';
+  const photoURL =
+    profile?.photoURL ||
+    (user?.user_metadata?.avatar_url as string | undefined) ||
+    (user?.user_metadata?.picture as string | undefined) ||
+    null;
 
-  useEffect(() => {
-    if (isEditing) {
-      setEditName(displayName);
-      setEditPhotoURL(photoURL);
-    }
-  }, [isEditing, displayName, photoURL]);
+  const languageInfo = useMemo(() => getCurrentLanguageInfo(), [getCurrentLanguageInfo]);
+  const appVersion = Constants.expoConfig?.version ?? '1.0.0';
+  const buildNumber =
+    Platform.OS === 'ios'
+      ? (Constants.expoConfig?.ios?.buildNumber ?? '1')
+      : String(Constants.expoConfig?.android?.versionCode ?? 1);
 
-  const handleToggleNotifications = useCallback(async () => {
-    if (notificationsLoading) return;
-    setNotificationsLoading(true);
+  const handleSelectThemeMode = useCallback(
+    (mode: ThemeMode) => {
+      updateSettings({ theme: mode });
+      if (settings.vibrationEnabled) hapticService.trigger('select');
+    },
+    [settings.vibrationEnabled, updateSettings]
+  );
+
+  const handleToggleNotifs = async () => {
+    if (notifLoading) return;
+    setNotifLoading(true);
     try {
       await toggleNotifications(!settings.notificationsEnabled);
     } finally {
-      setNotificationsLoading(false);
+      setNotifLoading(false);
     }
-  }, [notificationsLoading, settings.notificationsEnabled, toggleNotifications]);
+  };
 
-  const handleSendTestNotification = useCallback(async () => {
-    if (isExpoGoEnvironment) {
-      Alert.alert(t('notificationsExpoGoTitle'), t('notificationsExpoGoWarning'));
-      return;
-    }
-    if (!settings.notificationsEnabled) {
-      Alert.alert(t('notificationsDisabledTitle'), t('notificationsDisabledMessage'));
-      return;
-    }
-    try {
-      await sendTestNotification();
-    } catch (e) {
-      console.log(SETTINGS_TAG, 'Test notification error:', e);
-    }
-  }, [isExpoGoEnvironment, settings.notificationsEnabled, t]);
-
-  const appVersion = Constants.expoConfig?.version ?? '1.0.0';
-  const buildNumber = Platform.OS === 'ios'
-    ? (Constants.expoConfig?.ios?.buildNumber ?? '1')
-    : String(Constants.expoConfig?.android?.versionCode ?? 1);
-
-  const languageInfo = useMemo(() => getCurrentLanguageInfo(), [getCurrentLanguageInfo]);
-
-  const handleToggleDarkMode = useCallback(() => {
-    const newTheme = settings.theme === 'dark' ? 'light' : 'dark';
-    updateSettings({ theme: newTheme });
-    if (Platform.OS !== 'web') {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    }
-  }, [settings.theme, updateSettings]);
-
-  const handleToggleVibration = useCallback(() => {
-    updateSettings({ vibrationEnabled: !settings.vibrationEnabled });
-    if (!settings.vibrationEnabled) {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-    }
-  }, [settings.vibrationEnabled, updateSettings]);
-
-  const handleToggleSound = useCallback(() => {
-    updateSettings({ soundEnabled: !settings.soundEnabled });
-  }, [settings.soundEnabled, updateSettings]);
-
-  const handleSelectColorTheme = useCallback((themeKey: ColorThemeKey) => {
-    updateSettings({ colorTheme: themeKey });
-  }, [updateSettings]);
-
-  const handleSelectBackground = useCallback((backgroundKey: BackgroundThemeKey, imageUri?: string | null) => {
-    updateSettings({
-      backgroundTheme: backgroundKey,
-      customBackgroundImage: backgroundKey === 'custom' ? imageUri ?? null : null,
-    });
-  }, [updateSettings]);
-
-  const handleRateApp = useCallback(async () => {
-    await rateApp();
-  }, []);
-
-  const handleShareApp = useCallback(async () => {
-    await shareApp();
-  }, []);
-
-  const handleContactUs = useCallback(async () => {
-    await contactViaWhatsApp();
-  }, []);
-
-  const handleResetSettings = useCallback(() => {
+  const handleExportBackup = async () => {
+    const payload = JSON.stringify(
+      {
+        exportedAt: new Date().toISOString(),
+        version: appVersion,
+        settings,
+        tasbihItems,
+        dailyHistory,
+      },
+      null,
+      2
+    );
+    await Clipboard.setStringAsync(payload);
     Alert.alert(
-      t('resetSettings'),
-      t('resetSettingsConfirm'),
+      isArabic ? 'تم النسخ' : 'Backup Copied',
+      isArabic
+        ? 'تم نسخ بيانات النسخة الاحتياطية إلى الحافظة بنجاح'
+        : 'Backup JSON has been copied to your clipboard.'
+    );
+  };
+
+  const handleImportBackup = () => {
+    try {
+      const parsed = JSON.parse(importText) as {
+        settings?: Partial<typeof settings>;
+        tasbihItems?: typeof tasbihItems;
+        dailyHistory?: typeof dailyHistory;
+      };
+      if (!parsed || typeof parsed !== 'object') throw new Error('Invalid');
+      importBackupData(parsed);
+      setImportText('');
+      setShowImportModal(false);
+      Alert.alert(
+        isArabic ? 'تمت الاستعادة' : 'Restored',
+        isArabic ? 'تمت استعادة النسخة الاحتياطية بنجاح' : 'Backup restored successfully.'
+      );
+    } catch {
+      Alert.alert(
+        t('error') || 'خطأ',
+        isArabic ? 'تنسيق JSON غير صالح' : 'Invalid backup JSON format'
+      );
+    }
+  };
+
+  const handleResetAll = () => {
+    Alert.alert(
+      t('deleteAllData') || 'حذف جميع البيانات',
+      t('resetDataConfirm') || 'سيتم إعادة ضبط جميع الأذكار والإعدادات. هل أنت متأكد؟',
       [
-        { text: t('cancel'), style: 'cancel' },
+        { text: t('cancel') || 'إلغاء', style: 'cancel' },
         {
-          text: t('resetButton'),
+          text: t('delete') || 'حذف',
           style: 'destructive',
-          onPress: async () => {
-            try {
-              await resetAllData();
-              Alert.alert(t('success'), t('settingsResetSuccess'));
-            } catch (e) {
-              Alert.alert(t('error'), t('resetError'));
-            }
+          onPress: () => void resetAllData(),
+        },
+      ]
+    );
+  };
+
+  const handleSignOut = () => {
+    Alert.alert(
+      t('signOut') || 'تسجيل الخروج',
+      t('logoutConfirm') || 'هل تريد تسجيل الخروج؟',
+      [
+        { text: t('cancel') || 'إلغاء', style: 'cancel' },
+        {
+          text: t('signOut') || 'تسجيل الخروج',
+          style: 'destructive',
+          onPress: () => {
+            void logout().then(() => router.replace('/(auth)/sign-in'));
           },
         },
       ]
     );
-  }, [t, resetAllData]);
+  };
 
-  const handleDeleteAllData = useCallback(() => {
-    Alert.alert(
-      t('deleteAllData'),
-      t('resetDataConfirm'),
-      [
-        { text: t('cancel'), style: 'cancel' },
-        {
-          text: t('delete'),
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await resetAllData();
-              Alert.alert(t('success'), t('dataResetSuccess'));
-            } catch (e) {
-              Alert.alert(t('error'), t('resetError'));
-            }
-          },
-        },
-      ]
-    );
-  }, [t, resetAllData]);
-
-  const handleOpenStatistics = useCallback(() => {
-    router.push('/statistics');
-  }, [router]);
-
-  const handleOpenPrivacy = useCallback(() => {
-    router.push('/privacy-policy');
-  }, [router]);
-
-  const handleOpenTerms = useCallback(() => {
-    router.push('/terms-of-use');
-  }, [router]);
-
-  const handleLogout = useCallback(() => {
-    Alert.alert(
-      t('signOut'),
-      t('logoutConfirm'),
-      [
-        { text: t('cancel'), style: 'cancel' },
-        {
-          text: t('signOut'),
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await logout();
-              router.replace('/(auth)/sign-in');
-            } catch {
-              Alert.alert(t('error'), t('logoutError'));
-            }
-          },
-        },
-      ]
-    );
-  }, [logout, router, t]);
-
-  const handlePickImage = useCallback(async () => {
-    try {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert(t('error'), t('cameraPermissionDenied'));
-        return;
-      }
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        quality: 0.8,
-        allowsEditing: false,
-        allowsMultipleSelection: false,
-      });
-      if (result.canceled || !result.assets || result.assets.length === 0) {
-        return;
-      }
-      const uri = result.assets[0]?.uri;
-      if (!uri) {
-        throw new Error('Selected image does not contain a valid URI.');
-      }
-      setTempPhotoURL(uri);
-      setShowImagePreview(true);
-      setShowImageOptions(false);
-      setUploadProgress(0);
-      if (Platform.OS !== 'web') {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      }
-    } catch (error) {
-      Alert.alert(t('error'), t('imagePickerError'));
-    }
-  }, [t]);
-
-  const handleTakePhoto = useCallback(async () => {
-    try {
-      const { status } = await ImagePicker.requestCameraPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert(t('error'), t('cameraPermissionDenied'));
-        return;
-      }
-      const result = await ImagePicker.launchCameraAsync({
-        quality: 0.8,
-        allowsEditing: false,
-      });
-      if (result.canceled || !result.assets || result.assets.length === 0) {
-        return;
-      }
-      const uri = result.assets[0]?.uri;
-      if (!uri) {
-        throw new Error('Captured image does not contain a valid URI.');
-      }
-      setTempPhotoURL(uri);
-      setShowImagePreview(true);
-      setShowImageOptions(false);
-      setUploadProgress(0);
-      if (Platform.OS !== 'web') {
-        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      }
-    } catch (error) {
-      Alert.alert(t('error'), t('cameraError'));
-    }
-  }, [t]);
-
-  const handleConfirmImage = useCallback(async () => {
-    if (!tempPhotoURL) return;
-    setImageLoading(true);
-    setUploadProgress(10);
-    try {
-      setUploadProgress(25);
-      const downloadUrl = await uploadProfilePhoto(tempPhotoURL);
-      setUploadProgress(90);
-      setEditPhotoURL(downloadUrl);
-      setTempPhotoURL(null);
-      setShowImagePreview(false);
-      setUploadProgress(100);
-      if (Platform.OS !== 'web') {
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      }
-      Alert.alert(t('success'), t('photoUploadedSuccessfully'));
-    } catch (error) {
-      Alert.alert(t('error'), t('photoUploadError'));
-    } finally {
-      setImageLoading(false);
-      setUploadProgress(0);
-    }
-  }, [tempPhotoURL, uploadProfilePhoto, t]);
-
-  const handleCancelImage = useCallback(() => {
-    if (imageLoading) return;
-    setTempPhotoURL(null);
-    setShowImagePreview(false);
-    setUploadProgress(0);
-  }, [imageLoading]);
-
-  const handleRemovePhoto = useCallback(() => {
-    Alert.alert(
-      t('removePhoto'),
-      t('removePhotoConfirm'),
-      [
-        { text: t('cancel'), style: 'cancel' },
-        {
-          text: t('remove'),
-          style: 'destructive',
-          onPress: async () => {
-            setImageLoading(true);
-            try {
-              await deleteProfilePhoto();
-              setEditPhotoURL(null);
-              setTempPhotoURL(null);
-              setShowImageOptions(false);
-              setShowImagePreview(false);
-              if (Platform.OS !== 'web') {
-                await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              }
-              Alert.alert(t('success'), t('photoRemovedSuccessfully'));
-            } catch (error) {
-              Alert.alert(t('error'), t('photoRemoveError'));
-            } finally {
-              setImageLoading(false);
-            }
-          },
-        },
-      ]
-    );
-  }, [deleteProfilePhoto, t]);
-
-  const handleSaveProfile = useCallback(async () => {
-    if (!editName.trim()) {
-      Alert.alert(t('error'), t('enterName'));
-      return;
-    }
-    setIsLoading(true);
-    try {
-      await updateProfile({
-        name: editName.trim(),
-        photoURL: editPhotoURL,
-      });
-      if (Platform.OS !== 'web') {
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      }
-      setIsEditing(false);
-      Alert.alert(t('success'), t('profileUpdated'));
-    } catch (error) {
-      Alert.alert(t('error'), t('updateProfileError'));
-    } finally {
-      setIsLoading(false);
-    }
-  }, [editName, editPhotoURL, updateProfile, t]);
+  const accent = theme.secondary;
 
   return (
-    <View style={[styles.container, { backgroundColor: theme.background }]} testID="settings-screen"
-      accessibilityLabel="Settings Screen"
-      accessibilityHint="Manage app preferences and data">
-      <UnifiedHeader title={t('settings') || 'الإعدادات'} testID="settings-header" />
+    <ThemedBackground testID="settings-screen">
+      <UnifiedHeader title={t('settings') || 'الإعدادات'} />
 
       <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={[styles.scrollContent, { paddingBottom: insets.bottom + 68 }]}
         showsVerticalScrollIndicator={false}
-        overScrollMode="never"
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: Math.max(insets.bottom, 12) + 100 },
+        ]}
       >
-        <Text style={[styles.sectionTitle, { color: theme.textSecondary }, androidTextFix]}>{t('appearance')}</Text>
-        <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
-          <SettingsRow
-            icon={settings.theme === 'dark'
-              ? <Moon size={20} color={primaryColor} />
-              : <Sun size={20} color={primaryColor} />}
-            title={t('darkMode')}
-            subtitle={settings.theme === 'dark' ? t('darkModeEnabled') : t('lightModeEnabled')}
-            type="toggle"
-            value={settings.theme === 'dark'}
-            onToggle={handleToggleDarkMode}
-          />
-          <SettingsRow
-            icon={<Palette size={20} color="#8B6BC4" />}
-            title={t('colorTheme')}
-            type="select"
-            value={t(settings.backgroundTheme || 'default')}
+        {/* Account Card */}
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: theme.card, borderColor: theme.border },
+          ]}
+        >
+          <View style={styles.accountRow}>
+            {photoURL ? (
+              <Image source={{ uri: photoURL }} style={styles.avatar} />
+            ) : (
+              <View style={[styles.avatarPlaceholder, { backgroundColor: theme.primaryLight }]}>
+                <User size={22} color={accent} />
+              </View>
+            )}
+            <View style={styles.accountText}>
+              <Text style={[styles.accountName, { color: theme.text }, androidTextFix]}>
+                {isAuthenticated ? displayName : isArabic ? 'وضع الزائر' : 'Guest Mode'}
+              </Text>
+              <Text style={[styles.accountEmail, { color: theme.textSecondary }]}>
+                {isAuthenticated && displayEmail
+                  ? displayEmail
+                  : isArabic
+                    ? 'سجّل الدخول بحساب Google'
+                    : 'Sign in with Google'}
+              </Text>
+            </View>
+            {isAuthenticated ? (
+              <TouchableOpacity
+                onPress={handleSignOut}
+                style={[styles.authActionPill, { backgroundColor: 'rgba(239,68,68,0.14)' }]}
+              >
+                <LogOut size={15} color="#EF4444" />
+                <Text style={[styles.authActionText, { color: '#EF4444' }]}>
+                  {t('signOut') || 'خروج'}
+                </Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                onPress={() => router.push('/(auth)/sign-in')}
+                style={[styles.authActionPill, { backgroundColor: theme.buttonBg }]}
+              >
+                <LogIn size={15} color={theme.buttonText} />
+                <Text style={[styles.authActionText, { color: theme.buttonText }]}>
+                  {isArabic ? 'دخول' : 'Sign In'}
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+
+        {/* Appearance: 3 Theme Cards (Light / Dark / Golden) */}
+        <Text style={[styles.sectionHeader, { color: theme.textSecondary }, androidTextFix]}>
+          {t('appearance') || 'المظهر والسمات'}
+        </Text>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: theme.card, borderColor: theme.border },
+          ]}
+        >
+          <Text style={[styles.subLabel, { color: theme.textSecondary }, androidTextFix]}>
+            {isArabic ? 'نمط العرض' : 'Theme Mode'}
+          </Text>
+          <View style={styles.themeRow}>
+            {(
+              [
+                {
+                  id: 'light' as ThemeMode,
+                  labelAr: 'فاتح',
+                  labelEn: 'Light',
+                  icon: Sun,
+                  bg: '#F7F4EE',
+                  fg: '#173B2D',
+                },
+                {
+                  id: 'dark' as ThemeMode,
+                  labelAr: 'داكن',
+                  labelEn: 'Dark',
+                  icon: Moon,
+                  bg: '#1B1F2E',
+                  fg: '#FFFFFF',
+                },
+                {
+                  id: 'golden' as ThemeMode,
+                  labelAr: 'ذهبي فاخر',
+                  labelEn: 'Golden',
+                  icon: Crown,
+                  bg: '#1A160C',
+                  fg: '#F5C451',
+                },
+              ] as const
+            ).map((opt) => {
+              const selected = settings.theme === opt.id;
+              const Icon = opt.icon;
+              return (
+                <TouchableOpacity
+                  key={opt.id}
+                  onPress={() => handleSelectThemeMode(opt.id)}
+                  style={[
+                    styles.themeCard,
+                    {
+                      backgroundColor: opt.bg,
+                      borderColor: selected ? accent : theme.border,
+                      borderWidth: selected ? 2.5 : 1,
+                    },
+                  ]}
+                >
+                  <Icon size={18} color={opt.fg} />
+                  <Text style={[styles.themeCardText, { color: opt.fg }, androidTextFix]}>
+                    {isArabic ? opt.labelAr : opt.labelEn}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+
+          <TouchableOpacity
             onPress={() => setShowColorPicker(true)}
-          />
-          <SettingsRow
-            icon={<Globe size={20} color="#3B7DD8" />}
-            title={t('language')}
-            type="select"
-            value={languageInfo?.nativeName || 'العربية'}
+            style={[styles.navRow, { borderTopColor: theme.border }]}
+          >
+            <View style={styles.navLeft}>
+              <Palette size={18} color="#8B6BC4" />
+              <Text style={[styles.navLabel, { color: theme.text }, androidTextFix]}>
+                {t('colorTheme') || 'الألوان والخلفيات'}
+              </Text>
+            </View>
+            <ChevronLeft size={18} color={theme.textSecondary} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => setShowCompassPicker(true)}
+            style={[styles.navRow, { borderTopColor: theme.border }]}
+          >
+            <View style={styles.navLeft}>
+              <Compass size={18} color="#3777A8" />
+              <Text style={[styles.navLabel, { color: theme.text }, androidTextFix]}>
+                {t('compassAppearance') || 'مظهر بوصلة القبلة'}
+              </Text>
+            </View>
+            <ChevronLeft size={18} color={theme.textSecondary} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
             onPress={() => setShowLanguagePicker(true)}
-            isLast
-          />
-        </View>
-
-        <Text style={[styles.sectionTitle, { color: theme.textSecondary }, androidTextFix]}>{t('statistics')}</Text>
-        <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
-          <SettingsRow
-            icon={<TrendingUp size={20} color="#2D8B6F" />}
-            title={t('statistics') || 'الإحصائيات'}
-            subtitle={t('totalDhikr') || 'إجمالي الذكر'}
-            type="action"
-            onPress={handleOpenStatistics}
-            isLast
-          />
-        </View>
-
-        <Text style={[styles.sectionTitle, { color: theme.textSecondary }, androidTextFix]}>{t('interaction')}</Text>
-        <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
-          <SettingsRow
-            icon={<Vibrate size={20} color="#E07A3A" />}
-            title={t('vibration')}
-            subtitle={t('vibrationOnTap')}
-            type="toggle"
-            value={settings.vibrationEnabled}
-            onToggle={handleToggleVibration}
-          />
-          <SettingsRow
-            icon={<Volume2 size={20} color="#2D8B6F" />}
-            title={t('sound')}
-            subtitle={t('soundOnInteraction')}
-            type="toggle"
-            value={settings.soundEnabled}
-            onToggle={handleToggleSound}
-            isLast
-          />
-        </View>
-
-        <Text style={[styles.sectionTitle, { color: theme.textSecondary }, androidTextFix]}>{t('notifications')}</Text>
-        <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
-          <NotificationPreviewCard />
-          {isExpoGoEnvironment ? (
-            <View style={styles.expoGoWarning}>
-              <Bell size={20} color={primaryColor} />
-              <View style={styles.expoGoWarningText}>
-                <Text style={[styles.expoGoWarningTitle, androidTextFix]}>{t('notificationsExpoGoTitle')}</Text>
-                <Text style={[styles.expoGoWarningBody, androidTextFix]}>{t('notificationsExpoGoWarning')}</Text>
+            style={[styles.navRow, { borderTopColor: theme.border }]}
+          >
+            <View style={styles.navLeft}>
+              <Globe size={18} color="#2D8B6F" />
+              <View>
+                <Text style={[styles.navLabel, { color: theme.text }, androidTextFix]}>
+                  {t('language') || 'اللغة'}
+                </Text>
+                <Text style={[styles.navSub, { color: theme.textSecondary }]}>
+                  {languageInfo?.nativeName || 'العربية'}
+                </Text>
               </View>
             </View>
-          ) : (
-            <SettingsRow
-              icon={<Bell size={20} color={primaryColor} />}
-              title={t('notifications')}
-              subtitle={t('notificationsDescription')}
-              type="toggle"
-              value={settings.notificationsEnabled}
-              onToggle={handleToggleNotifications}
-              disabled={notificationsLoading}
-            />
-          )}
-          {settings.notificationsEnabled && !isExpoGoEnvironment ? (
-            <>
-              <SettingsRow
-                icon={<Sunrise size={20} color="#E07A3A" />}
-                title={t('morningReminder')}
-                subtitle={settings.morningReminderTime}
-                type="toggle"
-                value={settings.morningReminderEnabled}
-                onToggle={() => toggleMorningReminder(!settings.morningReminderEnabled)}
-              />
-              <SettingsRow
-                icon={<Sunset size={20} color="#8B5CF6" />}
-                title={t('eveningReminder')}
-                subtitle={settings.eveningReminderTime}
-                type="toggle"
-                value={settings.eveningReminderEnabled}
-                onToggle={() => toggleEveningReminder(!settings.eveningReminderEnabled)}
-              />
-              <SettingsRow
-                icon={<Bell size={20} color={primaryColor} />}
-                title={t('sendTestNotification')}
-                subtitle={t('sendTestNotificationDescription')}
-                type="action"
-                onPress={handleSendTestNotification}
-                isLast
-              />
-            </>
-          ) : null}
+            <ChevronLeft size={18} color={theme.textSecondary} />
+          </TouchableOpacity>
         </View>
 
-        <Text style={[styles.sectionTitle, { color: theme.textSecondary }, androidTextFix]}>{t('contactSupport')}</Text>
-        <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
-          <SettingsRow
-            icon={<Star size={20} color={primaryColor} />}
-            title={t('rateApp')}
-            subtitle={t('rateAppDescription')}
-            type="action"
-            onPress={handleRateApp}
-          />
-          <SettingsRow
-            icon={<Share2 size={20} color="#3B7DD8" />}
-            title={t('shareApp')}
-            subtitle={t('shareAppDescription')}
-            type="action"
-            onPress={handleShareApp}
-          />
-          <SettingsRow
-            icon={<MessageCircle size={20} color="#25D366" />}
-            title={t('contactUs')}
-            subtitle={t('contactUsWhatsApp')}
-            type="action"
-            onPress={handleContactUs}
-            isLast
-          />
-        </View>
-
-        <Text style={[styles.sectionTitle, { color: theme.textSecondary }, androidTextFix]}>{t('about')}</Text>
-        <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
-          <SettingsRow
-            icon={<Shield size={20} color={primaryColor} />}
-            title={t('privacy')}
-            subtitle={t('viewPrivacyPolicy')}
-            type="action"
-            onPress={handleOpenPrivacy}
-          />
-          <SettingsRow
-            icon={<FileText size={20} color={primaryColor} />}
-            title={t('terms')}
-            subtitle={t('viewTerms')}
-            type="action"
-            onPress={handleOpenTerms}
-          />
-          <SettingsRow
-            icon={<Info size={20} color={textSecondary} />}
-            title={t('version')}
-            subtitle={`v${appVersion} (${buildNumber})`}
-            type="action"
-            isLast
-          />
-        </View>
-
-        <Text style={[styles.sectionTitle, { color: theme.textSecondary }, androidTextFix]}>{t('dataManagement')}</Text>
-        <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
-          <SettingsRow
-            icon={<RotateCcw size={20} color={primaryColor} />}
-            title={t('resetSettings')}
-            subtitle={t('resetSettingsDescription')}
-            type="action"
-            onPress={handleResetSettings}
-          />
-          <SettingsRow
-            icon={<Trash2 size={20} color={Colors.error} />}
-            title={t('deleteAllData')}
-            subtitle={t('deleteAllDataDescription')}
-            type="action"
-            onPress={handleDeleteAllData}
-            danger
-            isLast
-          />
-        </View>
-
-        <TouchableOpacity
-          style={[styles.logoutButton, { backgroundColor: Colors.error + '15' }]}
-          onPress={handleLogout}
-          activeOpacity={0.7}
+        {/* Interaction & Statistics */}
+        <Text style={[styles.sectionHeader, { color: theme.textSecondary }, androidTextFix]}>
+          {t('interaction') || 'التفاعل والإحصائيات'}
+        </Text>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: theme.card, borderColor: theme.border },
+          ]}
         >
-          <LogOut size={20} color={Colors.error} />
-          <Text style={[styles.logoutText, { color: Colors.error }]}>
-            {t('signOut')}
-          </Text>
-        </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => router.push('/statistics')}
+            style={styles.navRowNoBorder}
+          >
+            <View style={styles.navLeft}>
+              <BarChart3 size={18} color={accent} />
+              <Text style={[styles.navLabel, { color: theme.text }, androidTextFix]}>
+                {t('statistics') || 'الإحصائيات اليومية'}
+              </Text>
+            </View>
+            <ChevronLeft size={18} color={theme.textSecondary} />
+          </TouchableOpacity>
 
-        <View style={styles.footer}>
-          <View style={styles.footerOrnament}>
-            <View style={styles.footerLine} />
-            <View style={styles.footerDiamond} />
-            <View style={styles.footerLine} />
+          <View style={[styles.switchRow, { borderTopColor: theme.border }]}>
+            <View style={styles.navLeft}>
+              <Volume2 size={18} color="#238A86" />
+              <Text style={[styles.navLabel, { color: theme.text }, androidTextFix]}>
+                {t('sound') || 'صوت التسبيح'}
+              </Text>
+            </View>
+            <Switch
+              value={settings.soundEnabled}
+              onValueChange={(v) => updateSettings({ soundEnabled: v })}
+              trackColor={{ false: theme.border, true: accent }}
+            />
           </View>
-          <Text style={[styles.footerText, androidTextFix]}>{t('appName')}</Text>
-          <Text style={[styles.footerVersion, androidTextFix]}>v{appVersion} ({buildNumber})</Text>
+
+          <View style={[styles.switchRow, { borderTopColor: theme.border }]}>
+            <View style={styles.navLeft}>
+              <Vibrate size={18} color="#E07A3A" />
+              <Text style={[styles.navLabel, { color: theme.text }, androidTextFix]}>
+                {t('vibration') || 'الاهتزاز'}
+              </Text>
+            </View>
+            <Switch
+              value={settings.vibrationEnabled}
+              onValueChange={(v) => {
+                updateSettings({ vibrationEnabled: v });
+                if (v) hapticService.trigger('tap');
+              }}
+              trackColor={{ false: theme.border, true: accent }}
+            />
+          </View>
+
+          {settings.vibrationEnabled && (
+            <View style={[styles.intensityWrap, { borderTopColor: theme.border }]}>
+              <Text style={[styles.subLabel, { color: theme.textSecondary }]}>
+                {isArabic ? 'قوة الاهتزاز' : 'Haptic Intensity'}
+              </Text>
+              <View style={styles.intensityRow}>
+                {(['light', 'medium', 'strong'] as HapticIntensity[]).map((lvl) => {
+                  const selected = (settings.vibrationIntensity ?? 'medium') === lvl;
+                  return (
+                    <TouchableOpacity
+                      key={lvl}
+                      onPress={() => {
+                        updateSettings({ vibrationIntensity: lvl });
+                        hapticService.trigger('tap', lvl);
+                      }}
+                      style={[
+                        styles.intensityChip,
+                        {
+                          backgroundColor: selected ? theme.buttonBg : theme.cardElevated,
+                          borderColor: selected ? accent : theme.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          fontWeight: '700',
+                          color: selected ? theme.buttonText : theme.text,
+                        }}
+                      >
+                        {lvl === 'light'
+                          ? isArabic
+                            ? 'خفيف'
+                            : 'Light'
+                          : lvl === 'medium'
+                            ? isArabic
+                              ? 'متوسط'
+                              : 'Medium'
+                            : isArabic
+                              ? 'قوي'
+                              : 'Strong'}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          )}
         </View>
+
+        {/* Notifications */}
+        <Text style={[styles.sectionHeader, { color: theme.textSecondary }, androidTextFix]}>
+          {t('notifications') || 'التنبيهات والتذكير'}
+        </Text>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: theme.card, borderColor: theme.border },
+          ]}
+        >
+          {isExpoGoEnvironment ? (
+            <Text style={[styles.navSub, { color: theme.textSecondary }]}>
+              {t('notificationsExpoGoWarning')}
+            </Text>
+          ) : (
+            <>
+              <View style={styles.switchRowNoBorder}>
+                <View style={styles.navLeft}>
+                  <Bell size={18} color={accent} />
+                  <Text style={[styles.navLabel, { color: theme.text }, androidTextFix]}>
+                    {t('notifications') || 'تفعيل التذكيرات'}
+                  </Text>
+                </View>
+                <Switch
+                  value={settings.notificationsEnabled}
+                  onValueChange={() => void handleToggleNotifs()}
+                  disabled={notifLoading}
+                  trackColor={{ false: theme.border, true: accent }}
+                />
+              </View>
+
+              {settings.notificationsEnabled && (
+                <>
+                  <View style={[styles.switchRow, { borderTopColor: theme.border }]}>
+                    <View style={styles.navLeft}>
+                      <Sunrise size={18} color="#E07A3A" />
+                      <Text style={[styles.navLabel, { color: theme.text }]}>
+                        {t('morningReminder') || 'أذكار الصباح'}
+                      </Text>
+                    </View>
+                    <Switch
+                      value={settings.morningReminderEnabled}
+                      onValueChange={(v) => void toggleMorningReminder(v)}
+                      trackColor={{ false: theme.border, true: accent }}
+                    />
+                  </View>
+
+                  <View style={[styles.switchRow, { borderTopColor: theme.border }]}>
+                    <View style={styles.navLeft}>
+                      <Sunset size={18} color="#8B5CF6" />
+                      <Text style={[styles.navLabel, { color: theme.text }]}>
+                        {t('eveningReminder') || 'أذكار المساء'}
+                      </Text>
+                    </View>
+                    <Switch
+                      value={settings.eveningReminderEnabled}
+                      onValueChange={(v) => void toggleEveningReminder(v)}
+                      trackColor={{ false: theme.border, true: accent }}
+                    />
+                  </View>
+
+                  <TouchableOpacity
+                    onPress={() => void sendTestNotification()}
+                    style={[styles.navRow, { borderTopColor: theme.border }]}
+                  >
+                    <View style={styles.navLeft}>
+                      <Bell size={18} color={accent} />
+                      <Text style={[styles.navLabel, { color: theme.text }]}>
+                        {t('sendTestNotification') || 'إرسال إشعار تجريبي'}
+                      </Text>
+                    </View>
+                    <ChevronLeft size={18} color={theme.textSecondary} />
+                  </TouchableOpacity>
+                </>
+              )}
+            </>
+          )}
+        </View>
+
+        {/* Backup & Data */}
+        <Text style={[styles.sectionHeader, { color: theme.textSecondary }, androidTextFix]}>
+          {isArabic ? 'النسخ الاحتياطي والبيانات' : 'Backup & Data'}
+        </Text>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: theme.card, borderColor: theme.border },
+          ]}
+        >
+          <TouchableOpacity onPress={() => void handleExportBackup()} style={styles.navRowNoBorder}>
+            <View style={styles.navLeft}>
+              <Download size={18} color="#2D8B6F" />
+              <Text style={[styles.navLabel, { color: theme.text }, androidTextFix]}>
+                {isArabic ? 'نسخ احتياطي للبيانات (حافظة)' : 'Export Backup to Clipboard'}
+              </Text>
+            </View>
+            <ChevronLeft size={18} color={theme.textSecondary} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => setShowImportModal(true)}
+            style={[styles.navRow, { borderTopColor: theme.border }]}
+          >
+            <View style={styles.navLeft}>
+              <Upload size={18} color="#3777A8" />
+              <Text style={[styles.navLabel, { color: theme.text }, androidTextFix]}>
+                {isArabic ? 'استعادة نسخة احتياطية' : 'Restore Backup JSON'}
+              </Text>
+            </View>
+            <ChevronLeft size={18} color={theme.textSecondary} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={handleResetAll}
+            style={[styles.navRow, { borderTopColor: theme.border }]}
+          >
+            <View style={styles.navLeft}>
+              <Trash2 size={18} color="#EF4444" />
+              <Text style={[styles.navLabel, { color: '#EF4444' }, androidTextFix]}>
+                {t('deleteAllData') || 'حذف جميع البيانات'}
+              </Text>
+            </View>
+            <RotateCcw size={16} color="#EF4444" />
+          </TouchableOpacity>
+        </View>
+
+        {/* Support & Legal */}
+        <Text style={[styles.sectionHeader, { color: theme.textSecondary }, androidTextFix]}>
+          {t('about') || 'حول التطبيق والدعم'}
+        </Text>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: theme.card, borderColor: theme.border },
+          ]}
+        >
+          <TouchableOpacity onPress={() => void rateApp()} style={styles.navRowNoBorder}>
+            <View style={styles.navLeft}>
+              <Star size={18} color={accent} />
+              <Text style={[styles.navLabel, { color: theme.text }]}>{t('rateApp') || 'تقييم التطبيق'}</Text>
+            </View>
+            <ChevronLeft size={18} color={theme.textSecondary} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => void shareApp()}
+            style={[styles.navRow, { borderTopColor: theme.border }]}
+          >
+            <View style={styles.navLeft}>
+              <Share2 size={18} color="#3777A8" />
+              <Text style={[styles.navLabel, { color: theme.text }]}>{t('shareApp') || 'مشاركة التطبيق'}</Text>
+            </View>
+            <ChevronLeft size={18} color={theme.textSecondary} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => void contactViaWhatsApp()}
+            style={[styles.navRow, { borderTopColor: theme.border }]}
+          >
+            <View style={styles.navLeft}>
+              <MessageCircle size={18} color="#25D366" />
+              <Text style={[styles.navLabel, { color: theme.text }]}>{t('contactUs') || 'تواصل معنا'}</Text>
+            </View>
+            <ChevronLeft size={18} color={theme.textSecondary} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => router.push('/privacy-policy')}
+            style={[styles.navRow, { borderTopColor: theme.border }]}
+          >
+            <View style={styles.navLeft}>
+              <Shield size={18} color="#2D8B6F" />
+              <Text style={[styles.navLabel, { color: theme.text }]}>{t('privacy') || 'سياسة الخصوصية'}</Text>
+            </View>
+            <ChevronLeft size={18} color={theme.textSecondary} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            onPress={() => router.push('/terms-of-use')}
+            style={[styles.navRow, { borderTopColor: theme.border }]}
+          >
+            <View style={styles.navLeft}>
+              <FileText size={18} color="#7656A8" />
+              <Text style={[styles.navLabel, { color: theme.text }]}>{t('terms') || 'شروط الاستخدام'}</Text>
+            </View>
+            <ChevronLeft size={18} color={theme.textSecondary} />
+          </TouchableOpacity>
+
+          <View style={[styles.navRow, { borderTopColor: theme.border }]}>
+            <View style={styles.navLeft}>
+              <Info size={18} color={theme.textSecondary} />
+              <Text style={[styles.navLabel, { color: theme.text }]}>
+                {t('version') || 'الإصدار'}: v{appVersion} ({buildNumber})
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        <AdBanner />
       </ScrollView>
 
-      <LanguagePicker
-        visible={showLanguagePicker}
-        onClose={() => setShowLanguagePicker(false)}
-      />
-
+      <LanguagePicker visible={showLanguagePicker} onClose={() => setShowLanguagePicker(false)} />
       <ColorThemePicker
         visible={showColorPicker}
         onClose={() => setShowColorPicker(false)}
         currentTheme={(settings.colorTheme as ColorThemeKey) || 'gold'}
-        onSelectTheme={handleSelectColorTheme}
-        currentBackground={(settings.backgroundTheme as BackgroundThemeKey) || 'default'}
+        onSelectTheme={(k) => updateSettings({ colorTheme: k })}
+        currentBackground={settings.backgroundTheme}
         customBackgroundImage={settings.customBackgroundImage}
-        onSelectBackground={handleSelectBackground}
+        onSelectBackground={(bg: BackgroundThemeKey, uri?: string | null) =>
+          updateSettings({
+            backgroundTheme: bg,
+            customBackgroundImage: bg === 'custom' ? uri ?? null : null,
+          })
+        }
       />
+      <CompassStylePicker visible={showCompassPicker} onClose={() => setShowCompassPicker(false)} />
 
+      {/* Import Backup Modal */}
       <Modal
-        visible={isEditing}
+        visible={showImportModal}
+        transparent
         animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setIsEditing(false)}
+        onRequestClose={() => setShowImportModal(false)}
       >
-        <View style={[styles.modalContainer, { backgroundColor }]}>
-          <View style={[styles.modalHeader, { borderBottomColor: borderColor }]}>
-            <TouchableOpacity onPress={() => setIsEditing(false)} style={styles.modalCloseBtn}>
-              <X size={24} color={textColor} />
-            </TouchableOpacity>
-            <Text style={[styles.modalTitle, { color: textColor }]}>
-              {t('editProfile') || 'تعديل الملف الشخصي'}
-            </Text>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: theme.text }]}>
+                {isArabic ? 'استعادة نسخة احتياطية' : 'Restore Backup JSON'}
+              </Text>
+              <TouchableOpacity onPress={() => setShowImportModal(false)}>
+                <X size={20} color={theme.textSecondary} />
+              </TouchableOpacity>
+            </View>
+            <TextInput
+              value={importText}
+              onChangeText={setImportText}
+              multiline
+              numberOfLines={6}
+              placeholder='{"settings": ..., "tasbihItems": ...}'
+              placeholderTextColor={theme.textSecondary}
+              style={[styles.jsonArea, { borderColor: theme.border, color: theme.text }]}
+            />
             <TouchableOpacity
-              onPress={handleSaveProfile}
-              style={[styles.modalSaveBtn, { backgroundColor: primaryColor }]}
-              disabled={isLoading}
+              onPress={handleImportBackup}
+              style={[styles.restoreBtn, { backgroundColor: theme.buttonBg }]}
             >
-              {isLoading ? (
-                <ActivityIndicator size="small" color={Colors.white} />
-              ) : (
-                <Save size={20} color={Colors.white} />
-              )}
-            </TouchableOpacity>
-          </View>
-
-          <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false}>
-            <View style={styles.modalAvatarSection}>
-              <View style={styles.modalAvatarWrapper}>
-                {editPhotoURL ? (
-                  <Image source={{ uri: editPhotoURL }} style={[styles.modalAvatarImage, { borderColor: primaryColor }]} />
-                ) : (
-                  <View style={[styles.modalAvatarPlaceholder, { backgroundColor: surfaceColor, borderColor: primaryColor }]}>
-                    <User size={48} color={primaryColor} />
-                  </View>
-                )}
-                <TouchableOpacity
-                  style={[styles.modalAvatarEdit, { backgroundColor: primaryColor }]}
-                  onPress={() => setShowImageOptions(true)}
-                >
-                  <Camera size={16} color={Colors.white} />
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            <View style={styles.modalField}>
-              <Text style={[styles.modalFieldLabel, { color: textSecondary }]}>
-                {t('name') || 'الاسم'}
-              </Text>
-              <TextInput
-                style={[styles.modalInput, { color: textColor, borderColor, backgroundColor: surfaceColor }]}
-                value={editName}
-                onChangeText={setEditName}
-                placeholder={t('enterName') || 'أدخل اسمك'}
-                placeholderTextColor={textSecondary}
-                autoCapitalize="words"
-              />
-            </View>
-
-            <View style={styles.modalField}>
-              <Text style={[styles.modalFieldLabel, { color: textSecondary }]}>
-                {t('enterEmail') || 'البريد الإلكتروني'}
-              </Text>
-              <TextInput
-                style={[styles.modalInput, { color: textColor, borderColor, backgroundColor: surfaceColor }]}
-                value={displayEmail}
-                editable={false}
-                placeholderTextColor={textSecondary}
-              />
-            </View>
-          </ScrollView>
-        </View>
-      </Modal>
-
-      <Modal visible={showImageOptions} transparent animationType="fade" onRequestClose={() => setShowImageOptions(false)}>
-        <Pressable style={styles.imageOptionsOverlay} onPress={() => setShowImageOptions(false)}>
-          <View style={[styles.imageOptionsSheet, { backgroundColor: cardColor }]}>
-            <View style={styles.imageOptionsHandle} />
-            <Text style={[styles.imageOptionsTitle, { color: textColor }]}>
-              {t('changeProfilePhoto') || 'تغيير الصورة الشخصية'}
-            </Text>
-            <TouchableOpacity style={styles.imageOption} onPress={handleTakePhoto} activeOpacity={0.7}>
-              <Camera size={24} color={primaryColor} />
-              <Text style={[styles.imageOptionText, { color: textColor }]}>
-                {t('takePhoto') || 'التقاط صورة'}
+              <Text style={{ color: theme.buttonText, fontSize: 14, fontWeight: '800' }}>
+                {isArabic ? 'استعادة البيانات' : 'Restore Data'}
               </Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.imageOption} onPress={handlePickImage} activeOpacity={0.7}>
-              <ImageIcon size={24} color={primaryColor} />
-              <Text style={[styles.imageOptionText, { color: textColor }]}>
-                {t('chooseFromGallery') || 'اختيار من المعرض'}
-              </Text>
-            </TouchableOpacity>
-            {editPhotoURL && (
-              <TouchableOpacity style={[styles.imageOption, styles.imageOptionDanger]} onPress={handleRemovePhoto} activeOpacity={0.7} disabled={imageLoading}>
-                <X size={24} color={Colors.error} />
-                <Text style={[styles.imageOptionText, { color: Colors.error }]}>
-                  {t('removePhoto') || 'حذف الصورة'}
-                </Text>
-              </TouchableOpacity>
-            )}
-            <TouchableOpacity style={[styles.imageOptionCancel, { borderTopColor: borderColor }]} onPress={() => setShowImageOptions(false)} activeOpacity={0.7}>
-              <Text style={[styles.imageOptionCancelText, { color: textSecondary }]}>
-                {t('cancel') || 'إلغاء'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </Pressable>
-      </Modal>
-
-      <Modal visible={showImagePreview} transparent animationType="fade" onRequestClose={handleCancelImage}>
-        <View style={styles.imagePreviewOverlay}>
-          <View style={[styles.imagePreviewContainer, { backgroundColor: cardColor }]}>
-            <View style={styles.previewHeader}>
-              <Text style={[styles.imagePreviewTitle, { color: textColor }]}>
-                {t('previewImage') || 'معاينة الصورة'}
-              </Text>
-              <TouchableOpacity onPress={handleCancelImage} disabled={imageLoading} style={styles.previewCloseButton}>
-                <X size={22} color={textSecondary} />
-              </TouchableOpacity>
-            </View>
-            {tempPhotoURL && (
-              <View style={[styles.previewImageWrapper, { backgroundColor: surfaceColor }]}>
-                <Image source={{ uri: tempPhotoURL }} style={styles.imagePreviewImage} resizeMode="cover" />
-              </View>
-            )}
-            {imageLoading && (
-              <View style={styles.uploadProgressContainer}>
-                <ActivityIndicator size="large" color={primaryColor} />
-                <Text style={[styles.uploadProgressText, { color: textSecondary }]}>
-                  {uploadProgress > 0 ? `${Math.round(uploadProgress)}%` : t('uploading') || 'جاري الرفع...'}
-                </Text>
-                {uploadProgress > 0 && uploadProgress < 100 && (
-                  <View style={[styles.uploadProgressBar, { backgroundColor: borderColor }]}>
-                    <View style={[styles.uploadProgressFill, { width: `${uploadProgress}%`, backgroundColor: primaryColor }]} />
-                  </View>
-                )}
-              </View>
-            )}
-            <View style={styles.imagePreviewButtons}>
-              <TouchableOpacity style={[styles.imagePreviewButton, styles.imagePreviewCancel, { borderColor }]} onPress={handleCancelImage} activeOpacity={0.7} disabled={imageLoading}>
-                <Text style={[styles.imagePreviewButtonText, { color: textSecondary }]}>
-                  {t('cancel') || 'إلغاء'}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.imagePreviewButton, styles.imagePreviewConfirm, { backgroundColor: primaryColor }]}
-                onPress={handleConfirmImage}
-                activeOpacity={0.7}
-                disabled={imageLoading || !tempPhotoURL}
-              >
-                {imageLoading ? (
-                  <ActivityIndicator size="small" color={Colors.white} />
-                ) : (
-                  <>
-                    <Check size={20} color={Colors.white} />
-                    <Text style={[styles.imagePreviewButtonText, { color: Colors.white }]}>
-                      {t('confirm') || 'تأكيد'}
-                    </Text>
-                  </>
-                )}
-              </TouchableOpacity>
-            </View>
           </View>
         </View>
       </Modal>
-
-      <AdBanner />
-    </View>
+    </ThemedBackground>
   );
 }
 
-const notificationPreviewStyles = StyleSheet.create({
-  container: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 12,
-    marginHorizontal: 14,
-    marginTop: 10,
-    marginBottom: 6,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    elevation: 4,
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.04)',
-  },
-  headerRow: {
-    flexDirection: 'row-reverse',
-    alignItems: 'center',
-    marginBottom: 10,
-  },
-  iconCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 10,
-    backgroundColor: '#E8A317',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginLeft: 10,
-    shadowColor: '#E8A317',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
-    elevation: 3,
-  },
-  appInfo: {
-    flex: 1,
-    alignItems: 'flex-end',
-    justifyContent: 'center',
-  },
-  appName: {
-    fontSize: 13,
-    fontWeight: '700' as const,
-    color: '#1B4332',
-    marginBottom: 1,
-    textAlign: 'right',
-    writingDirection: 'rtl',
-  },
-  timeText: {
-    fontSize: 12,
-    fontWeight: '500' as const,
-    color: '#8A9B91',
-    textAlign: 'right',
-    writingDirection: 'rtl',
-  },
-  body: {
-    gap: 6,
-  },
-  title: {
-    fontSize: 15,
-    fontWeight: '700' as const,
-    color: '#1B4332',
-    textAlign: 'right',
-    writingDirection: 'rtl',
-    lineHeight: 22,
-  },
-  bodyText: {
-    fontSize: 13,
-    fontWeight: '500' as const,
-    color: '#4A5D53',
-    textAlign: 'right',
-    writingDirection: 'rtl',
-    lineHeight: 20,
-  },
-});
-
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  scrollView: {
-    flex: 1,
-  },
   scrollContent: {
     paddingHorizontal: 14,
-    paddingTop: 10,
+    paddingTop: 12,
+    gap: 10,
   },
-  profileCard: {
-    borderRadius: 20,
-    padding: 20,
-    borderWidth: 1,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 2,
-    marginBottom: 12,
-  },
-  avatarSection: { alignItems: 'center' },
-  avatarWrapper: { position: 'relative', marginBottom: 12 },
-  avatar: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 3,
-  },
-  avatarImage: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    borderWidth: 3,
-  },
-  avatarEditButton: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  userName: { fontSize: 20, fontWeight: '700', marginBottom: 2 },
-  emailRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
-  userEmail: { fontSize: 14 },
-  verifiedBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-  verifiedText: { fontSize: 12, fontWeight: '600' },
-  editProfileButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 20,
-    marginTop: 8,
-  },
-  editProfileText: { fontSize: 13, fontWeight: '600' },
-  sectionTitle: {
+  sectionHeader: {
     fontSize: 12,
-    fontWeight: '600' as const,
-    color: '#8A9B91',
-    marginTop: 10,
-    marginBottom: 6,
-    marginRight: 4,
-    textAlign: 'right' as const,
-    letterSpacing: 0.8,
-  },
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    overflow: 'hidden' as const,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    elevation: 4,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    minHeight: 54,
-  },
-  rowBorder: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(0,0,0,0.06)',
-  },
-  rowLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  rowIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    backgroundColor: '#F7F4EE',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginLeft: 12,
-  },
-  rowIconDanger: {
-    backgroundColor: '#FEF2F2',
-  },
-  rowTextContainer: {
-    flex: 1,
-  },
-  rowTitle: {
-    fontSize: 15,
-    fontWeight: '500' as const,
-    color: '#1B4332',
-    textAlign: 'right' as const,
-  },
-  dangerText: {
-    color: '#D45050',
-  },
-  rowSubtitle: {
-    fontSize: 12,
-    color: '#8A9B91',
-    marginTop: 1,
-    textAlign: 'right' as const,
-  },
-  rowRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  selectContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  selectValue: {
-    fontSize: 14,
-    color: '#8A9B91',
-    fontWeight: '500' as const,
-  },
-  selectValueDisabled: {
-    opacity: 0.4,
-  },
-  rowDisabled: {
-    opacity: 0.55,
-  },
-  rowIconDisabled: {
-    opacity: 0.5,
-  },
-  rowTitleDisabled: {
-    opacity: 0.6,
-  },
-  rowSubtitleDisabled: {
-    opacity: 0.5,
-  },
-  comingSoonBadge: {
-    backgroundColor: 'rgba(212, 168, 83, 0.15)',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  comingSoonText: {
-    fontSize: 11,
-    fontWeight: '600' as const,
-    color: '#D4A853',
-    letterSpacing: 0.3,
-  },
-  switchIOS: {
-    transform: [{ scale: 0.9 }],
-  },
-  switchAndroid: {
-    transform: [{ scale: 1.05 }],
-  },
-  footer: {
-    alignItems: 'center',
-    paddingVertical: 16,
-    gap: 4,
-  },
-  expoGoWarning: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    gap: 12,
-  },
-  expoGoWarningText: {
-    flex: 1,
-    gap: 4,
-  },
-  expoGoWarningTitle: {
-    fontSize: 15,
-    fontWeight: '600' as const,
-    color: '#1B4332',
-    textAlign: 'right' as const,
-  },
-  expoGoWarningBody: {
-    fontSize: 13,
-    color: '#8A9B91',
-    textAlign: 'right' as const,
-    lineHeight: 19,
-  },
-  footerOrnament: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginBottom: 8,
-  },
-  footerLine: {
-    width: 24,
-    height: 1,
-    backgroundColor: '#D4A853',
-    opacity: 0.3,
-  },
-  footerDiamond: {
-    width: 5,
-    height: 5,
-    backgroundColor: '#D4A853',
-    opacity: 0.3,
-    transform: [{ rotate: '45deg' }],
-  },
-  footerText: {
-    fontSize: 14,
-    fontWeight: '600' as const,
-    color: '#1B4332',
-    opacity: 0.4,
-  },
-  footerVersion: {
-    fontSize: 12,
-    color: '#8A9B91',
-    opacity: 0.5,
-  },
-  logoutButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 14,
-    borderRadius: 12,
-    gap: 8,
+    fontWeight: '800',
+    paddingHorizontal: 4,
     marginTop: 4,
   },
-  logoutText: {
-    fontSize: 15,
-    fontWeight: '600',
+  card: {
+    borderRadius: 20,
+    borderWidth: 1,
+    padding: 14,
+    gap: 10,
   },
-  modalContainer: { flex: 1 },
+  accountRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  avatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+  },
+  avatarPlaceholder: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  accountText: {
+    flex: 1,
+  },
+  accountName: {
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  accountEmail: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  authActionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  authActionText: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  subLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  themeRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  themeCard: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 14,
+    alignItems: 'center',
+    gap: 6,
+  },
+  themeCardText: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  navRowNoBorder: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 6,
+  },
+  navRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 10,
+    paddingBottom: 4,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  navLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+  },
+  navLabel: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  navSub: {
+    fontSize: 11,
+    marginTop: 1,
+  },
+  switchRowNoBorder: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 4,
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  intensityWrap: {
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    gap: 8,
+  },
+  intensityRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  intensityChip: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'flex-end',
+  },
+  modalCard: {
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    borderWidth: 1,
+    padding: 18,
+    gap: 12,
+  },
   modalHeader: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
   },
-  modalCloseBtn: { padding: 4, width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
-  modalTitle: { fontSize: 18, fontWeight: '700' },
-  modalSaveBtn: { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
-  modalBody: { padding: 20 },
-  modalAvatarSection: { alignItems: 'center', marginBottom: 24 },
-  modalAvatarWrapper: { position: 'relative' },
-  modalAvatarImage: { width: 100, height: 100, borderRadius: 50, borderWidth: 3 },
-  modalAvatarPlaceholder: { width: 100, height: 100, borderRadius: 50, justifyContent: 'center', alignItems: 'center', borderWidth: 3 },
-  modalAvatarEdit: {
-    position: 'absolute',
-    bottom: 0,
-    right: 0,
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.15,
-    shadowRadius: 4,
-    elevation: 3,
+  modalTitle: {
+    fontSize: 16,
+    fontWeight: '800',
   },
-  modalField: { marginBottom: 16 },
-  modalFieldLabel: { fontSize: 13, fontWeight: '500', marginBottom: 6 },
-  modalInput: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 15 },
-  imageOptionsOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' },
-  imageOptionsSheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingHorizontal: 20, paddingBottom: 28, paddingTop: 8 },
-  imageOptionsHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: 'rgba(0,0,0,0.15)', alignSelf: 'center', marginBottom: 16 },
-  imageOptionsTitle: { fontSize: 16, fontWeight: '600', textAlign: 'center', marginBottom: 16 },
-  imageOption: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, paddingHorizontal: 16, borderRadius: 12 },
-  imageOptionDanger: { marginTop: 4 },
-  imageOptionText: { fontSize: 15, fontWeight: '500' },
-  imageOptionCancel: { alignItems: 'center', paddingVertical: 14, marginTop: 8, borderTopWidth: 1 },
-  imageOptionCancelText: { fontSize: 15, fontWeight: '600' },
-  imagePreviewOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.75)', justifyContent: 'center', alignItems: 'center', padding: 24 },
-  imagePreviewContainer: { width: '100%', maxWidth: 400, borderRadius: 20, padding: 20, alignItems: 'center' },
-  previewHeader: { width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
-  imagePreviewTitle: { fontSize: 18, fontWeight: '700' },
-  previewCloseButton: { width: 36, height: 36, borderRadius: 18, justifyContent: 'center', alignItems: 'center' },
-  previewImageWrapper: { width: 260, height: 260, borderRadius: 130, overflow: 'hidden', marginBottom: 20, justifyContent: 'center', alignItems: 'center' },
-  imagePreviewImage: { width: '100%', height: '100%' },
-  imagePreviewButtons: { flexDirection: 'row', gap: 12, width: '100%' },
-  imagePreviewButton: { flex: 1, paddingVertical: 12, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },
-  imagePreviewCancel: { borderWidth: 1 },
-  imagePreviewConfirm: { backgroundColor: '#D4A853' },
-  imagePreviewButtonText: { fontSize: 16, fontWeight: '600' },
-  uploadProgressContainer: { alignItems: 'center', marginVertical: 8, width: '100%' },
-  uploadProgressBar: { height: 4, borderRadius: 2, width: '100%', marginTop: 8, overflow: 'hidden' },
-  uploadProgressFill: { height: '100%', borderRadius: 2 },
-  uploadProgressText: { fontSize: 12, marginTop: 4 },
+  jsonArea: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    minHeight: 120,
+    textAlignVertical: 'top',
+    fontSize: 12,
+  },
+  restoreBtn: {
+    paddingVertical: 12,
+    borderRadius: 14,
+    alignItems: 'center',
+  },
 });

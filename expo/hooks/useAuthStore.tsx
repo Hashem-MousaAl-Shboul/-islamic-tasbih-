@@ -191,6 +191,74 @@ async function uploadImageToCloudinary(uri: string, userId: string): Promise<str
   return data.secure_url;
 }
 
+function parseAuthCallbackParams(url: string): Record<string, string> {
+  const result: Record<string, string> = {};
+  const hashIndex = url.indexOf('#');
+  const queryIndex = url.indexOf('?');
+
+  if (queryIndex !== -1) {
+    const queryEnd = hashIndex !== -1 && hashIndex > queryIndex ? hashIndex : url.length;
+    const queryStr = url.slice(queryIndex + 1, queryEnd);
+    new URLSearchParams(queryStr).forEach((value, key) => {
+      result[key] = value;
+    });
+  }
+
+  if (hashIndex !== -1) {
+    const hashStr = url.slice(hashIndex + 1);
+    new URLSearchParams(hashStr).forEach((value, key) => {
+      result[key] = value;
+    });
+  }
+
+  return result;
+}
+
+const inFlightAuthCallbacks = new Map<string, Promise<boolean>>();
+
+async function completeAuthFromUrl(url: string): Promise<boolean> {
+  const existing = inFlightAuthCallbacks.get(url);
+  if (existing) return existing;
+
+  const task = (async (): Promise<boolean> => {
+    const params = parseAuthCallbackParams(url);
+
+    if (params.error || params.error_description) {
+      throw new Error(params.error_description || params.error);
+    }
+
+    if (params.code) {
+      console.log('[Auth] Exchanging code for session...');
+      const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(params.code);
+      if (exchangeError) throw exchangeError;
+      console.log('[Auth] Session created successfully via code exchange');
+      return true;
+    }
+
+    if (params.access_token) {
+      console.log('[Auth] Setting session via access token...');
+      const { error: sessionError } = await supabase.auth.setSession({
+        access_token: params.access_token,
+        refresh_token: params.refresh_token || '',
+      });
+      if (sessionError) throw sessionError;
+      console.log('[Auth] Session set successfully via access token');
+      return true;
+    }
+
+    return false;
+  })();
+
+  inFlightAuthCallbacks.set(url, task);
+  try {
+    return await task;
+  } finally {
+    setTimeout(() => {
+      inFlightAuthCallbacks.delete(url);
+    }, 5000);
+  }
+}
+
 export const [AuthProvider, useAuthStore] = createContextHook<AuthStore>(() => {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<AuthProfile | null>(null);
@@ -300,26 +368,18 @@ export const [AuthProvider, useAuthStore] = createContextHook<AuthStore>(() => {
     // Subscribe to incoming deep links for OAuth callbacks
     const handleDeepLink = async (url: string) => {
       if (!url) return;
+      const params = parseAuthCallbackParams(url);
+      if (!params.access_token && !params.code && !params.error && !params.error_description) {
+        return;
+      }
+
       console.log('[Auth] Deep link received:', url);
       try {
-        const parsedUrl = new URL(url);
-        const fragment = parsedUrl.hash?.substring(1);
-        if (fragment) {
-          const params = new URLSearchParams(fragment);
-          const accessToken = params.get('access_token');
-          const refreshToken = params.get('refresh_token');
-          if (accessToken) {
-            console.log('[Auth] Extracting session from deep link...');
-            const { error: sessionError } = await supabase.auth.setSession({
-              access_token: accessToken,
-              refresh_token: refreshToken || '',
-            });
-            if (sessionError) console.warn('[Auth] Session set warning:', sessionError);
-            else console.log('[Auth] Session set successfully via deep link!');
-          }
-        }
+        await completeAuthFromUrl(url);
       } catch (err) {
-        console.warn('[Auth] Error parsing deep link:', err);
+        const message = getAuthErrorMessage(err);
+        console.warn('[Auth] Deep link auth handling error:', err);
+        if (active) setError(message);
       }
     };
 
@@ -397,43 +457,15 @@ export const [AuthProvider, useAuthStore] = createContextHook<AuthStore>(() => {
 
       if (result.type === 'success' && result.url) {
         console.log('[Auth] 6. Success URL received:', result.url);
-        const url = new URL(result.url);
-
-        // Try fragment first (implicit flow)
-        let accessToken = '';
-        let refreshToken = '';
-
-        const fragment = url.hash?.substring(1);
-        if (fragment) {
-          const params = new URLSearchParams(fragment);
-          accessToken = params.get('access_token') || '';
-          refreshToken = params.get('refresh_token') || '';
-        }
-
-        // Try query params (PKCE flow)
-        if (!accessToken) {
-          const code = url.searchParams.get('code');
-          if (code) {
-            console.log('[Auth] Exchanging code for session...');
-            const { error: exchangeError } =
-              await supabase.auth.exchangeCodeForSession(code);
-            if (exchangeError) throw exchangeError;
-            console.log('[Auth] Session created successfully via code exchange');
-            return;
-          }
-        }
-
-        if (accessToken) {
-          console.log('[Auth] Setting session via access token...');
-          const { error: sessionError } = await supabase.auth.setSession({
-            access_token: accessToken,
-            refresh_token: refreshToken,
-          });
-          if (sessionError) throw sessionError;
-          console.log('[Auth] Session set successfully via access token');
+        const completed = await completeAuthFromUrl(result.url);
+        if (!completed) {
+          throw new Error('تعذر إكمال تسجيل الدخول بواسطة Google. لم يتم استلام بيانات الجلسة.');
         }
       } else {
         console.warn('[Auth] WebBrowser did not return success. Result type:', result.type);
+        if (Platform.OS !== 'web' && inFlightAuthCallbacks.size > 0) {
+          await Promise.all(Array.from(inFlightAuthCallbacks.values()));
+        }
       }
     } catch (e) {
       const message = getAuthErrorMessage(e);

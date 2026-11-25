@@ -111,10 +111,14 @@ export const [LanguageProvider, useLanguageStore] = createContextHook(() => {
 
   const t = useCallback((key: string, options?: any) => {
     try {
-      return i18n.t(key, options);
+      const result = i18n.t(key, options);
+      if (typeof result === 'string' && result.startsWith('[missing ')) {
+        return '';
+      }
+      return result;
     } catch (error) {
       console.error('Translation error:', error, 'key:', key);
-      return key;
+      return '';
     }
   }, [currentLanguage]);
 

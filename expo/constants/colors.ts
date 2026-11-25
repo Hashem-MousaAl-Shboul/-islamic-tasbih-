@@ -25,6 +25,16 @@ export const Colors = {
     border: '#D9E1DC',
     tabBar: '#FFFDF9',
   },
+  golden: {
+    background: '#0B0A07',
+    surface: '#1A160C',
+    card: '#1A160C',
+    cardElevated: '#262012',
+    text: '#FFF7DF',
+    textSecondary: '#F5C451',
+    border: '#D4A853',
+    tabBar: '#120F08',
+  },
   accent: {
     purple: { start: '#7656A8', end: '#5F438F' },
     blue: { start: '#3777A8', end: '#285D87' },

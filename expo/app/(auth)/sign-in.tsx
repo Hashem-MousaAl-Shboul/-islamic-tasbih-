@@ -15,7 +15,7 @@ import { useAuthStore } from "@/hooks/useAuthStore";
 import { useLanguageStore } from "@/hooks/useLanguageStore";
 
 export default function SignIn() {
-  const { signInWithGoogle, isLoading } = useAuthStore();
+  const { signInWithGoogle, isLoading, error: authError, clearError } = useAuthStore();
   const { t } = useLanguageStore();
 
   const [busy, setBusy] = useState(false);
@@ -26,6 +26,7 @@ export default function SignIn() {
 
   useEffect(() => {
     setError("");
+    clearError();
 
     // تأثير النبض الضوئي لخيار تسجيل الدخول
     const pulseLoop = Animated.loop(
@@ -45,7 +46,7 @@ export default function SignIn() {
     pulseLoop.start();
 
     return () => pulseLoop.stop();
-  }, [scaleAnim]);
+  }, [scaleAnim, clearError]);
 
   const handlePressIn = () => {
     Animated.spring(scaleAnim, {
@@ -89,7 +90,9 @@ export default function SignIn() {
         showsVerticalScrollIndicator={false}
       >
         <AuthShell title={t("welcomeBack")} subtitle={t("signInToContinue")}>
-          {!!error && <Text style={authStyles.error}>{error}</Text>}
+          {!!(error || authError) && (
+            <Text style={authStyles.error}>{error || authError}</Text>
+          )}
 
           <Animated.View
             style={{

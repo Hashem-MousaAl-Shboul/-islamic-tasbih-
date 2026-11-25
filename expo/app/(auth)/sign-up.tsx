@@ -16,13 +16,14 @@ import { useLanguageStore } from "@/hooks/useLanguageStore";
 export default function SignUp() {
   const { t } = useLanguageStore();
 
-  const { signInWithGoogle, isLoading } = useAuthStore();
+  const { signInWithGoogle, isLoading, error: authError, clearError } = useAuthStore();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
     setError("");
-  }, []);
+    clearError();
+  }, [clearError]);
 
   const handleGoogleSignUp = async () => {
     if (busy || isLoading) return;
@@ -54,7 +55,9 @@ export default function SignUp() {
           title={t("createAccount") || t("welcomeBack")}
           subtitle={t("signUpToContinue") || t("signInToContinue")}
         >
-          {!!error && <Text style={authStyles.error}>{error}</Text>}
+          {!!(error || authError) && (
+            <Text style={authStyles.error}>{error || authError}</Text>
+          )}
 
           <Pressable
             disabled={busy || isLoading}

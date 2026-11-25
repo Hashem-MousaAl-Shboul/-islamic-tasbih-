@@ -1,27 +1,47 @@
 import React, { memo } from 'react';
-import { StyleSheet, View, Image, type ImageStyle } from 'react-native';
+import { StyleSheet, View, Image, type ImageStyle, type StyleProp, type ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '@/theme/ThemeProvider';
 
 interface ThemedBackgroundProps {
   children: React.ReactNode;
   testID?: string;
+  style?: StyleProp<ViewStyle>;
 }
 
-export const ThemedBackground = memo(function ThemedBackground({ children, testID }: ThemedBackgroundProps) {
+export const ThemedBackground = memo(function ThemedBackground({
+  children,
+  testID,
+  style,
+}: ThemedBackgroundProps) {
   const theme = useTheme();
   const { backgroundTheme } = theme;
 
-  // ثيم «default» كريمي مخصص للوضع الفاتح؛ في الوضع الداكن نستبدل بالتدرج الداكن
   const effectiveBackground =
-    theme.mode === 'dark' && backgroundTheme.key === 'default'
-      ? { ...backgroundTheme, type: 'gradient' as const, colors: ['#16213E', '#0F172A'] as const, contentTint: 'light' as const }
-      : backgroundTheme;
+    theme.mode === 'golden'
+      ? {
+          ...backgroundTheme,
+          type: 'gradient' as const,
+          colors: ['#0B0A07', '#1A160C', '#0B0A07'] as const,
+          contentTint: 'light' as const,
+        }
+      : theme.mode === 'dark' && backgroundTheme.key === 'default'
+        ? {
+            ...backgroundTheme,
+            type: 'gradient' as const,
+            colors: ['#16213E', '#0F172A'] as const,
+            contentTint: 'light' as const,
+          }
+        : backgroundTheme;
 
   if (effectiveBackground.key === 'custom' && effectiveBackground.customImage) {
     return (
-      <View style={styles.container} testID={testID}>
-        <Image source={{ uri: effectiveBackground.customImage }} style={styles.image as ImageStyle} resizeMode="cover" />
+      <View style={[styles.container, style]} testID={testID}>
+        <Image
+          source={{ uri: effectiveBackground.customImage }}
+          style={styles.image as ImageStyle}
+          resizeMode="cover"
+        />
         <View style={[styles.overlay, { backgroundColor: effectiveBackground.overlay }]} />
         {children}
       </View>
@@ -31,8 +51,8 @@ export const ThemedBackground = memo(function ThemedBackground({ children, testI
   if (effectiveBackground.type === 'gradient' && effectiveBackground.colors) {
     return (
       <LinearGradient
-        colors={effectiveBackground.colors as [string, string]}
-        style={styles.container}
+        colors={effectiveBackground.colors as unknown as [string, string, ...string[]]}
+        style={[styles.container, style]}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
         testID={testID}
@@ -43,7 +63,14 @@ export const ThemedBackground = memo(function ThemedBackground({ children, testI
   }
 
   return (
-    <View style={[styles.container, { backgroundColor: effectiveBackground.colors?.[0] ?? theme.background }]} testID={testID}>
+    <View
+      style={[
+        styles.container,
+        { backgroundColor: effectiveBackground.colors?.[0] ?? theme.background },
+        style,
+      ]}
+      testID={testID}
+    >
       {children}
     </View>
   );
@@ -70,3 +97,5 @@ const styles = StyleSheet.create({
     bottom: 0,
   },
 });
+
+export default ThemedBackground;

@@ -31,12 +31,23 @@ export type BackgroundThemeKey =
   | 'dark'
   | 'custom';
 
+import { hapticService, type HapticIntensity } from '@/utils/hapticService';
+
+export interface DailyHistoryEntry {
+  date: string;
+  count: number;
+  dhikrCompleted: number;
+}
+
 export interface TasbihSettings {
-  theme: 'light' | 'dark';
+  theme: 'light' | 'dark' | 'golden';
   colorTheme: 'gold' | 'blue' | 'green' | 'purple' | 'teal' | 'rose';
   backgroundTheme: BackgroundThemeKey;
   customBackgroundImage: string | null;
   vibrationEnabled: boolean;
+  vibrationIntensity?: HapticIntensity;
+  hapticPerCountEnabled?: boolean;
+  hapticCountInterval?: number;
   soundEnabled: boolean;
   autoReset: boolean;
   showTransliteration: boolean;
@@ -54,6 +65,8 @@ export interface TasbihSettings {
   morningReminderTime: string;
   eveningReminderEnabled: boolean;
   eveningReminderTime: string;
+  dailyTasbihReminderEnabled?: boolean;
+  dailyTasbihReminderTime?: string;
 }
 
 interface TasbihStats {
@@ -68,14 +81,21 @@ interface TasbihStore {
   tasbihItems: TasbihItem[];
   settings: TasbihSettings;
   stats: TasbihStats;
+  dailyHistory: DailyHistoryEntry[];
   selectedItemId: string;
   isLoading: boolean;
   addCustomTasbih: (tasbih: Omit<TasbihItem, 'id' | 'count' | 'isCompleted' | 'totalCompletions'>) => void;
   updateTasbihCount: (id: string, increment?: boolean) => void;
+  updateTasbihTarget: (id: string, targetCount: number, resetCount?: boolean) => void;
   resetTasbih: (id: string) => void;
   resetAllTasbih: () => void;
   resetAllData: () => Promise<void>;
   resetStats: () => void;
+  importBackupData: (data: {
+    settings?: Partial<TasbihSettings>;
+    tasbihItems?: TasbihItem[];
+    dailyHistory?: DailyHistoryEntry[];
+  }) => void;
   deleteTasbih: (id: string) => void;
   restoreTasbih: (id: string) => void;
   setSelectedItem: (id: string) => void;
@@ -84,6 +104,7 @@ interface TasbihStore {
   saveData: () => Promise<void>;
   getSelectedItem: () => TasbihItem | undefined;
   getTodayStats: () => { completed: number; total: number; percentage: number };
+  getStreak: () => number;
 }
 
 const DEFAULT_TASBIH_ITEMS: TasbihItem[] = [
@@ -155,6 +176,9 @@ const DEFAULT_SETTINGS: TasbihSettings = {
   backgroundTheme: 'default',
   customBackgroundImage: null,
   vibrationEnabled: true,
+  vibrationIntensity: 'medium',
+  hapticPerCountEnabled: true,
+  hapticCountInterval: 1,
   soundEnabled: false,
   autoReset: false,
   showTransliteration: true,
@@ -172,6 +196,8 @@ const DEFAULT_SETTINGS: TasbihSettings = {
   morningReminderTime: '06:00',
   eveningReminderEnabled: true,
   eveningReminderTime: '17:00',
+  dailyTasbihReminderEnabled: true,
+  dailyTasbihReminderTime: '21:00',
 };
 
 const DEFAULT_STATS: TasbihStats = {
@@ -186,13 +212,23 @@ const STORAGE_KEYS = {
   TASBIH_ITEMS: '@tasbih_items',
   SETTINGS: '@tasbih_settings',
   STATS: '@tasbih_stats',
+  DAILY_HISTORY: '@tasbih_daily_history',
   SELECTED_ITEM: '@tasbih_selected_item',
 };
+
+function getTodayDateString(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 
 export const [TasbihProvider, useTasbihStore] = createContextHook<TasbihStore>(() => {
   const [tasbihItems, setTasbihItems] = useState<TasbihItem[]>(DEFAULT_TASBIH_ITEMS);
   const [settings, setSettings] = useState<TasbihSettings>(DEFAULT_SETTINGS);
   const [stats, setStats] = useState<TasbihStats>(DEFAULT_STATS);
+  const [dailyHistory, setDailyHistory] = useState<DailyHistoryEntry[]>([]);
   const [selectedItemId, setSelectedItemId] = useState<string>('1');
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
@@ -205,15 +241,18 @@ export const [TasbihProvider, useTasbihStore] = createContextHook<TasbihStore>((
       if (storedSettings) {
         try {
           const parsedSettings = JSON.parse(storedSettings);
-          setSettings({ ...DEFAULT_SETTINGS, ...parsedSettings });
+          const merged = { ...DEFAULT_SETTINGS, ...parsedSettings };
+          setSettings(merged);
+          hapticService.setIntensity(merged.vibrationIntensity || 'medium');
         } catch (e) {
           console.error('Error parsing settings:', e);
         }
       }
       
-      const [storedItems, storedStats, storedSelectedId] = await Promise.all([
+      const [storedItems, storedStats, storedHistory, storedSelectedId] = await Promise.all([
         AsyncStorage.getItem(STORAGE_KEYS.TASBIH_ITEMS),
         AsyncStorage.getItem(STORAGE_KEYS.STATS),
+        AsyncStorage.getItem(STORAGE_KEYS.DAILY_HISTORY),
         AsyncStorage.getItem(STORAGE_KEYS.SELECTED_ITEM),
       ]);
 
@@ -237,6 +276,17 @@ export const [TasbihProvider, useTasbihStore] = createContextHook<TasbihStore>((
         }
       }
 
+      if (storedHistory) {
+        try {
+          const parsedHistory = JSON.parse(storedHistory);
+          if (Array.isArray(parsedHistory)) {
+            setDailyHistory(parsedHistory);
+          }
+        } catch (e) {
+          console.error('Error parsing daily history:', e);
+        }
+      }
+
       if (storedSelectedId) {
         setSelectedItemId(storedSelectedId);
       }
@@ -251,11 +301,16 @@ export const [TasbihProvider, useTasbihStore] = createContextHook<TasbihStore>((
   const tasbihItemsRef = useRef(tasbihItems);
   const settingsRef = useRef(settings);
   const statsRef = useRef(stats);
+  const dailyHistoryRef = useRef(dailyHistory);
   const selectedItemIdRef = useRef(selectedItemId);
 
   useEffect(() => { tasbihItemsRef.current = tasbihItems; }, [tasbihItems]);
-  useEffect(() => { settingsRef.current = settings; }, [settings]);
+  useEffect(() => {
+    settingsRef.current = settings;
+    hapticService.setIntensity(settings.vibrationIntensity || 'medium');
+  }, [settings]);
   useEffect(() => { statsRef.current = stats; }, [stats]);
+  useEffect(() => { dailyHistoryRef.current = dailyHistory; }, [dailyHistory]);
   useEffect(() => { selectedItemIdRef.current = selectedItemId; }, [selectedItemId]);
 
   const saveData = useCallback(async () => {
@@ -264,6 +319,7 @@ export const [TasbihProvider, useTasbihStore] = createContextHook<TasbihStore>((
         AsyncStorage.setItem(STORAGE_KEYS.TASBIH_ITEMS, JSON.stringify(tasbihItemsRef.current)),
         AsyncStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(settingsRef.current)),
         AsyncStorage.setItem(STORAGE_KEYS.STATS, JSON.stringify(statsRef.current)),
+        AsyncStorage.setItem(STORAGE_KEYS.DAILY_HISTORY, JSON.stringify(dailyHistoryRef.current)),
         AsyncStorage.setItem(STORAGE_KEYS.SELECTED_ITEM, selectedItemIdRef.current),
       ]);
       console.log('[TasbihStore] Data saved successfully');
@@ -309,6 +365,7 @@ export const [TasbihProvider, useTasbihStore] = createContextHook<TasbihStore>((
       return newItems;
     });
 
+    const today = getTodayDateString();
     setStats(prevStats => {
       const canDecrement = !increment && prevStats.todayCount > 0;
       if (!increment && !canDecrement) return prevStats;
@@ -320,6 +377,24 @@ export const [TasbihProvider, useTasbihStore] = createContextHook<TasbihStore>((
         completedSessions: didComplete ? prevStats.completedSessions + 1 : prevStats.completedSessions,
       };
     });
+
+    if (increment) {
+      setDailyHistory(prev => {
+        const existing = prev.find(d => d.date === today);
+        const updated = existing
+          ? prev.map(d =>
+              d.date === today
+                ? {
+                    ...d,
+                    count: d.count + 1,
+                    dhikrCompleted: d.dhikrCompleted + (didComplete ? 1 : 0),
+                  }
+                : d
+            )
+          : [...prev, { date: today, count: 1, dhikrCompleted: didComplete ? 1 : 0 }];
+        return updated.slice(-30);
+      });
+    }
 
     if (didComplete) {
       setTimeout(() => {
@@ -342,6 +417,21 @@ export const [TasbihProvider, useTasbihStore] = createContextHook<TasbihStore>((
         }
       }, 500);
     }
+  }, []);
+
+  const updateTasbihTarget = useCallback((id: string, targetCount: number, resetCount = false) => {
+    const safeTarget = Math.max(1, Math.min(100000, Math.round(targetCount)));
+    setTasbihItems(prev =>
+      prev.map(item =>
+        item.id === id
+          ? {
+              ...item,
+              targetCount: safeTarget,
+              ...(resetCount ? { count: 0, isCompleted: false, completedAt: undefined } : {}),
+            }
+          : item
+      )
+    );
   }, []);
 
   const resetTasbih = useCallback((id: string) => {
@@ -376,13 +466,12 @@ export const [TasbihProvider, useTasbihStore] = createContextHook<TasbihStore>((
 
   const resetAllData = useCallback(async () => {
     try {
-      // Reset all state to defaults
       setTasbihItems(DEFAULT_TASBIH_ITEMS);
       setSettings(DEFAULT_SETTINGS);
       setStats(DEFAULT_STATS);
+      setDailyHistory([]);
       setSelectedItemId('1');
       
-      // Clear storage
       const resetSettings = {
         ...DEFAULT_SETTINGS,
         vibrationEnabled: true,
@@ -400,6 +489,7 @@ export const [TasbihProvider, useTasbihStore] = createContextHook<TasbihStore>((
         AsyncStorage.setItem(STORAGE_KEYS.TASBIH_ITEMS, JSON.stringify(DEFAULT_TASBIH_ITEMS)),
         AsyncStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(resetSettings)),
         AsyncStorage.setItem(STORAGE_KEYS.STATS, JSON.stringify(DEFAULT_STATS)),
+        AsyncStorage.setItem(STORAGE_KEYS.DAILY_HISTORY, JSON.stringify([])),
         AsyncStorage.setItem(STORAGE_KEYS.SELECTED_ITEM, '1'),
       ]);
     } catch (error) {
@@ -425,7 +515,37 @@ export const [TasbihProvider, useTasbihStore] = createContextHook<TasbihStore>((
       completedSessions: 0,
       favoriteItem: '1',
     });
+    setDailyHistory([]);
   }, []);
+
+  const importBackupData = useCallback(
+    (data: {
+      settings?: Partial<TasbihSettings>;
+      tasbihItems?: TasbihItem[];
+      dailyHistory?: DailyHistoryEntry[];
+    }) => {
+      if (Array.isArray(data.tasbihItems) && data.tasbihItems.length > 0) {
+        const sanitized = data.tasbihItems.filter(
+          item => item && typeof item.id === 'string' && typeof item.arabicText === 'string'
+        );
+        if (sanitized.length > 0) {
+          setTasbihItems(sanitized);
+          setSelectedItemId(sanitized[0]!.id);
+        }
+      }
+      if (data.settings && typeof data.settings === 'object') {
+        setSettings(prev => ({ ...prev, ...data.settings }));
+      }
+      if (Array.isArray(data.dailyHistory)) {
+        setDailyHistory(
+          data.dailyHistory.filter(
+            d => d && typeof d.date === 'string' && typeof d.count === 'number'
+          )
+        );
+      }
+    },
+    []
+  );
 
   const deleteTasbih = useCallback((id: string) => {
     setTasbihItems(prev => 
@@ -476,6 +596,23 @@ export const [TasbihProvider, useTasbihStore] = createContextHook<TasbihStore>((
     return { completed, total, percentage };
   }, [tasbihItems]);
 
+  const getStreak = useCallback((): number => {
+    if (dailyHistory.length === 0) return stats.streakDays;
+    const activeDates = new Set(dailyHistory.filter(s => s.count > 0).map(s => s.date));
+    let streak = 0;
+    const cursor = new Date();
+    const toKey = (d: Date) =>
+      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    if (!activeDates.has(toKey(cursor))) {
+      cursor.setDate(cursor.getDate() - 1);
+    }
+    while (activeDates.has(toKey(cursor))) {
+      streak++;
+      cursor.setDate(cursor.getDate() - 1);
+    }
+    return Math.max(streak, stats.streakDays);
+  }, [dailyHistory, stats.streakDays]);
+
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasLoadedRef = useRef<boolean>(false);
   const changeCountRef = useRef<number>(0);
@@ -505,7 +642,7 @@ export const [TasbihProvider, useTasbihStore] = createContextHook<TasbihStore>((
         clearTimeout(saveTimeoutRef.current);
       }
     };
-  }, [tasbihItems, settings, stats, selectedItemId, isLoading, saveData]);
+  }, [tasbihItems, settings, stats, dailyHistory, selectedItemId, isLoading, saveData]);
 
   useEffect(() => {
     loadData();
@@ -515,14 +652,17 @@ export const [TasbihProvider, useTasbihStore] = createContextHook<TasbihStore>((
     tasbihItems,
     settings,
     stats,
+    dailyHistory,
     selectedItemId,
     isLoading,
     addCustomTasbih,
     updateTasbihCount,
+    updateTasbihTarget,
     resetTasbih,
     resetAllTasbih,
     resetAllData,
     resetStats,
+    importBackupData,
     deleteTasbih,
     restoreTasbih,
     setSelectedItem,
@@ -531,18 +671,22 @@ export const [TasbihProvider, useTasbihStore] = createContextHook<TasbihStore>((
     saveData,
     getSelectedItem,
     getTodayStats,
+    getStreak,
   }), [
     tasbihItems,
     settings,
     stats,
+    dailyHistory,
     selectedItemId,
     isLoading,
     addCustomTasbih,
     updateTasbihCount,
+    updateTasbihTarget,
     resetTasbih,
     resetAllTasbih,
     resetAllData,
     resetStats,
+    importBackupData,
     deleteTasbih,
     restoreTasbih,
     setSelectedItem,
@@ -551,5 +695,6 @@ export const [TasbihProvider, useTasbihStore] = createContextHook<TasbihStore>((
     saveData,
     getSelectedItem,
     getTodayStats,
+    getStreak,
   ]);
 });

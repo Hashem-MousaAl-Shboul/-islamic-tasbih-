@@ -1,114 +1,232 @@
-import React, { memo, useCallback, useEffect, useMemo, useRef } from 'react';
-import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import type { BottomTabBarProps } from 'expo-router/tabs';
-import type { Route } from 'expo-router/react-navigation';
+import { memo } from 'react';
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path, Rect } from 'react-native-svg';
+import {
+  BookOpen,
+  CircleDot,
+  Compass,
+  Heart,
+  Settings,
+} from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
-
-import { Colors, Layout } from '@/constants/colors';
+import { Colors } from '@/constants/colors';
 import { useTheme } from '@/theme/ThemeProvider';
-import { androidRipple, androidTextFix } from '@/utils/androidOptimizations';
+import { useLanguageStore } from '@/hooks/useLanguageStore';
+import { androidTextFix } from '@/utils/androidOptimizations';
 
-const ICON_SIZE = 21;
-
-type TabRoute = Route<string> & { key: string; name: string };
-type TabDescriptor = BottomTabBarProps['descriptors'][string];
-
-interface TabItemProps {
-  route: TabRoute;
-  descriptor: TabDescriptor;
-  emitter: BottomTabBarProps['emitter'];
-  navigateToTab: BottomTabBarProps['navigateToTab'];
-  isFocused: boolean;
+function MinaretIcon({ size = 20, color = '#FFFFFF' }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M12 2.5C11.1 3.7 10.6 4.7 10.6 5.6C10.6 6.4 11.2 7 12 7C12.8 7 13.4 6.4 13.4 5.6C13.4 4.7 12.9 3.7 12 2.5Z"
+        stroke={color}
+        strokeWidth={1.8}
+        strokeLinejoin="round"
+      />
+      <Rect
+        x={9.5}
+        y={7.5}
+        width={5}
+        height={4.2}
+        rx={0.9}
+        stroke={color}
+        strokeWidth={1.8}
+      />
+      <Path
+        d="M8 12H16M8.8 12L8.2 20.5H15.8L15.2 12M6.5 20.5H17.5"
+        stroke={color}
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M12 14.5V17"
+        stroke={color}
+        strokeWidth={1.8}
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
 }
 
-const TabItem = memo(function TabItem({ route, descriptor, emitter, navigateToTab, isFocused }: TabItemProps): React.ReactElement {
-  const scale = useRef<Animated.Value>(new Animated.Value(1)).current;
-  const focus = useRef<Animated.Value>(new Animated.Value(isFocused ? 1 : 0)).current;
-  const options = descriptor.options;
-  const label = typeof options.tabBarLabel === 'string'
-    ? options.tabBarLabel
-    : typeof options.title === 'string'
-      ? options.title
-      : route.name;
+interface TabBarProps {
+  state: { index: number; routes: { key: string; name: string }[] };
+  descriptors: Record<string, { options?: { title?: string } }>;
+  navigation?: {
+    emit: (e: { type: string; target: string; canPreventDefault: boolean }) => { defaultPrevented: boolean };
+    navigate: (name: string) => void;
+  };
+  emitter?: {
+    emit: (e: { type: 'tabPress'; target: string; canPreventDefault: true }) => { defaultPrevented: boolean };
+  };
+  navigateToTab?: (routeKey: string) => void;
+}
 
-  useEffect(() => {
-    Animated.spring(focus, {
-      toValue: isFocused ? 1 : 0,
-      useNativeDriver: Platform.OS !== 'web',
-      tension: 90,
-      friction: 11,
-    }).start();
-  }, [focus, isFocused]);
-
-  const onPress = useCallback((): void => {
-    const event = emitter.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-    if (isFocused || event.defaultPrevented) return;
-    if (Platform.OS !== 'web') void Haptics.selectionAsync().catch(() => {});
-    navigateToTab(route.key);
-  }, [emitter, isFocused, navigateToTab, route.key]);
-
-  const onLongPress = useCallback((): void => {
-    emitter.emit({ type: 'tabLongPress', target: route.key });
-  }, [emitter, route.key]);
-
-  const iconColor = isFocused ? Colors.secondary : Colors.light.textSecondary;
-  const icon = options.tabBarIcon?.({ focused: isFocused, color: iconColor, size: ICON_SIZE });
-  const iconScale = focus.interpolate({ inputRange: [0, 1], outputRange: [1, 1.08] });
-
-  return (
-    <Pressable
-      onPress={onPress}
-      onLongPress={onLongPress}
-      onPressIn={() => Animated.spring(scale, { toValue: 0.92, useNativeDriver: Platform.OS !== 'web' }).start()}
-      onPressOut={() => Animated.spring(scale, { toValue: 1, useNativeDriver: Platform.OS !== 'web' }).start()}
-      android_ripple={androidRipple('rgba(212,168,83,0.14)', true, 28)}
-      style={styles.tabItem}
-      testID={`tab-${route.name}`}
-      accessibilityRole="tab"
-      accessibilityLabel={label}
-      accessibilityState={{ selected: isFocused }}
-    >
-      <Animated.View style={[styles.tabContent, { transform: [{ scale }] }]}>
-        <Animated.View style={[styles.iconShell, isFocused && styles.iconShellActive, { transform: [{ scale: iconScale }] }]}>
-          {icon}
-        </Animated.View>
-        <Text
-          numberOfLines={1}
-          maxFontSizeMultiplier={1.2}
-          style={[styles.label, isFocused && styles.labelActive, androidTextFix]}
-        >
-          {label}
-        </Text>
-      </Animated.View>
-    </Pressable>
-  );
-});
-
-const OptimizedTabBar = memo(function OptimizedTabBar({ state, descriptors, emitter, navigateToTab }: BottomTabBarProps): React.ReactElement {
+export const OptimizedTabBar = memo(function OptimizedTabBar({
+  state,
+  descriptors,
+  navigation,
+  emitter,
+  navigateToTab,
+}: TabBarProps) {
   const insets = useSafeAreaInsets();
   const theme = useTheme();
-  const barStyle = useMemo(() => ({
-    backgroundColor: theme.mode === 'dark' ? 'rgba(23,28,41,0.98)' : 'rgba(255,253,249,0.98)',
-    borderColor: theme.mode === 'dark' ? Colors.dark.border : Colors.light.border,
-    marginBottom: Math.max(insets.bottom, 16),
-  }), [insets.bottom, theme.mode]);
+  const { currentLanguage } = useLanguageStore();
+  const isArabic = currentLanguage === 'ar' || currentLanguage === 'ur';
+
+  const isGolden = theme.mode === 'golden';
+  const isDark = theme.mode === 'dark';
+
+  const containerBg = isGolden
+    ? 'rgba(18, 15, 8, 0.96)'
+    : isDark
+      ? 'rgba(23, 28, 41, 0.96)'
+      : 'rgba(255, 253, 249, 0.96)';
+
+  const containerBorder = isGolden
+    ? 'rgba(212, 168, 83, 0.45)'
+    : isDark
+      ? 'rgba(255, 255, 255, 0.1)'
+      : 'rgba(23, 59, 45, 0.12)';
+
+  const activeColor = isGolden
+    ? '#F5C451'
+    : isDark
+      ? '#D4A853'
+      : Colors.primary;
+
+  const activePillBg = isGolden
+    ? 'rgba(245, 196, 81, 0.16)'
+    : isDark
+      ? 'rgba(212, 168, 83, 0.16)'
+      : 'rgba(27, 67, 50, 0.1)';
+
+  const inactiveColor = isGolden
+    ? 'rgba(255, 247, 223, 0.62)'
+    : isDark
+      ? '#8B95AA'
+      : '#66756D';
+
+  const renderIcon = (routeName: string, color: string) => {
+    switch (routeName) {
+      case 'tasbih':
+        return <CircleDot size={20} color={color} />;
+      case 'adhan':
+        return <MinaretIcon size={20} color={color} />;
+      case 'qibla':
+        return <Compass size={20} color={color} />;
+      case 'quran':
+        return <BookOpen size={20} color={color} />;
+      case 'adhkar':
+        return <Heart size={20} color={color} />;
+      case 'settings':
+      default:
+        return <Settings size={20} color={color} />;
+    }
+  };
+
+  const fallbackLabel = (routeName: string) => {
+    switch (routeName) {
+      case 'tasbih':
+        return isArabic ? 'التسبيح' : 'Tasbih';
+      case 'adhan':
+        return isArabic ? 'الأذان' : 'Adhan';
+      case 'qibla':
+        return isArabic ? 'القبلة' : 'Qibla';
+      case 'quran':
+        return isArabic ? 'القرآن' : 'Quran';
+      case 'adhkar':
+        return isArabic ? 'الأذكار' : 'Adhkar';
+      case 'settings':
+        return isArabic ? 'الإعدادات' : 'Settings';
+      default:
+        return routeName;
+    }
+  };
 
   return (
-    <View style={styles.wrapper} testID="optimized-tab-bar">
-      <View style={[styles.tabBar, barStyle]} testID="tab-bar-shell">
+    <View
+      pointerEvents="box-none"
+      style={[
+        styles.outerWrap,
+        {
+          paddingBottom: Math.max(insets.bottom, 10),
+        },
+      ]}
+    >
+      <View
+        style={[
+          styles.tabBar,
+          {
+            backgroundColor: containerBg,
+            borderColor: containerBorder,
+          },
+        ]}
+      >
         {state.routes.map((route, index) => {
-          const descriptor = descriptors[route.key];
-          if (!descriptor) return null;
+          const { options } = descriptors[route.key] ?? {};
+          const rawLabel = options?.title ?? fallbackLabel(route.name);
+          const isFocused = state.index === index;
+
+          const onPress = () => {
+            if (!isFocused) {
+              const event = navigation?.emit
+                ? navigation.emit({
+                    type: 'tabPress',
+                    target: route.key,
+                    canPreventDefault: true,
+                  })
+                : emitter?.emit({
+                    type: 'tabPress',
+                    target: route.key,
+                    canPreventDefault: true,
+                  });
+              if (!event?.defaultPrevented) {
+                if (navigateToTab) {
+                  navigateToTab(route.key);
+                } else if (navigation?.navigate) {
+                  navigation.navigate(route.name);
+                }
+              }
+              if (Platform.OS !== 'web') {
+                void Haptics.selectionAsync().catch(() => {});
+              }
+            }
+          };
+
+          const color = isFocused ? activeColor : inactiveColor;
+
           return (
-            <TabItem
+            <Pressable
               key={route.key}
-              route={route}
-              descriptor={descriptor}
-              emitter={emitter}
-              navigateToTab={navigateToTab}
-              isFocused={state.index === index}
-            />
+              accessibilityRole="button"
+              accessibilityState={isFocused ? { selected: true } : {}}
+              onPress={onPress}
+              hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
+              style={[
+                styles.tabItem,
+                isFocused && { backgroundColor: activePillBg },
+              ]}
+            >
+              {renderIcon(route.name, color)}
+              <Text
+                style={[
+                  styles.label,
+                  { color, fontWeight: isFocused ? '800' : '600' },
+                  androidTextFix,
+                ]}
+                numberOfLines={1}
+              >
+                {rawLabel}
+              </Text>
+            </Pressable>
           );
         })}
       </View>
@@ -116,67 +234,42 @@ const OptimizedTabBar = memo(function OptimizedTabBar({ state, descriptors, emit
   );
 });
 
-export default OptimizedTabBar;
-
 const styles = StyleSheet.create({
-  wrapper: {
-    alignItems: 'center',
-    paddingTop: 4,
+  outerWrap: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 10,
+    zIndex: 40,
   },
   tabBar: {
-    width: '94%',
-    maxWidth: 480,
-    minHeight: 62,
     flexDirection: 'row',
-    alignItems: 'stretch',
+    alignItems: 'center',
+    justifyContent: 'space-around',
     borderRadius: 24,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 5,
-    paddingVertical: 5,
-    ...Platform.select({
-      ios: {
-        shadowColor: Colors.primary,
-        shadowOffset: { width: 0, height: 8 },
-        shadowOpacity: 0.14,
-        shadowRadius: 22,
-      },
-      android: { elevation: 14 },
-      web: { boxShadow: '0 8px 28px rgba(27,67,50,0.14)' },
-    }),
+    borderWidth: 1,
+    paddingHorizontal: 6,
+    paddingVertical: 6,
+    elevation: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
   },
   tabItem: {
     flex: 1,
-    minHeight: Layout.touchTarget,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 18,
-    overflow: 'hidden',
-  },
-  tabContent: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-  },
-  iconShell: {
-    width: 30,
-    height: 28,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconShellActive: {
-    backgroundColor: 'rgba(212,168,83,0.14)',
+    paddingVertical: 6,
+    paddingHorizontal: 2,
+    borderRadius: 16,
+    gap: 3,
   },
   label: {
-    maxWidth: 64,
     fontSize: 10,
-    lineHeight: 13,
-    fontWeight: '600',
-    color: Colors.light.textSecondary,
     textAlign: 'center',
   },
-  labelActive: {
-    color: Colors.secondary,
-    fontWeight: '800',
-  },
 });
+
+export default OptimizedTabBar;

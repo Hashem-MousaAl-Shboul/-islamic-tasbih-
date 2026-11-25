@@ -11,6 +11,7 @@ import { QuranAudioProvider } from '@/hooks/useQuranAudio';
 import { CreditsProvider } from '@/hooks/useCreditsStore';
 import { AdhkarCountsProvider } from '@/hooks/useAdhkarCountsStore';
 import { CompassStyleProvider } from '@/hooks/useCompassStyleStore';
+import { AdhanProvider } from '@/hooks/useAdhanStore';
 import { queryClient } from '@/utils/queryClient';
 import { AuthProvider } from '@/hooks/useAuthStore';
 
@@ -31,7 +32,9 @@ export function AppProviders({ children }: AppProvidersProps) {
                       <CreditsProvider>
                         <AdhkarCountsProvider>
                           <CompassStyleProvider>
-                            {children}
+                            <AdhanProvider>
+                              {children}
+                            </AdhanProvider>
                           </CompassStyleProvider>
                         </AdhkarCountsProvider>
                       </CreditsProvider>

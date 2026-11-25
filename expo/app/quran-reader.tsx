@@ -1,608 +1,618 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  Platform,
   ActivityIndicator,
   Modal,
+  Platform,
   ScrollView,
-  Dimensions,
-  LayoutChangeEvent,
-  Alert,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Clipboard from 'expo-clipboard';
 import {
-  Play,
-  Pause,
-  Square,
+  BookOpen,
+  BookOpenText,
   ChevronLeft,
-  Volume2,
-  RotateCcw,
+  ChevronRight,
+  Headphones,
+  Minus,
+  Pause,
+  Play,
+  Plus,
   Repeat,
   Repeat1,
+  ScrollText,
+  Square,
+  X,
 } from 'lucide-react-native';
-import * as Haptics from 'expo-haptics';
-
+import { UnifiedHeader } from '@/components/UnifiedHeader';
+import { ThemedBackground } from '@/components/ThemedBackground';
+import FullSurahDisplay from '@/components/FullSurahDisplay';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useReciterStore } from '@/hooks/useReciterStore';
-import { useQuranStore } from '@/hooks/useQuranStore';
+import { useQuranStore, type ReaderDisplayMode } from '@/hooks/useQuranStore';
 import { useQuranAudio } from '@/hooks/useQuranAudio';
+import { useTheme } from '@/theme/ThemeProvider';
 import { RECITER_NAMES, type ReciterId } from '@/utils/ttsService';
+import {
+  clampPageNumber,
+  clampSurahNumber,
+  fetchMultiSurahTafsir,
+  fetchPageVerses,
+  fetchSurahVerses,
+  type Verse,
+} from '@/utils/quranApi';
 import { getSurahByNumber, TOTAL_PAGES } from '@/utils/quranData';
-import FullSurahDisplay from '@/components/FullSurahDisplay';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { androidTextFix } from '@/utils/androidOptimizations';
-import { createShadow } from '@/utils/shadowUtils';
 
-// ثيم «القرآن» المرجعي (أخضر مريمي فاتح)
-const GREEN_DARK = '#3E6B54';
-const GREEN_MUTED = '#8FA892';
-const READER_BG = '#F7F5EE';
-const CARD_WHITE = '#FFFFFF';
-const CARD_BORDER = 'rgba(62,107,84,0.15)';
-const TEXT_DARK = '#2F3B33';
-const TEXT_DISABLED = '#B9C4BA';
+function formatDurationMs(ms: number): string {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
 
 export default function QuranReaderScreen() {
   const params = useLocalSearchParams<{ surah?: string; ayah?: string; page?: string }>();
   const router = useRouter();
-  const { t } = useLanguageStore();
+  const insets = useSafeAreaInsets();
+  const { t, currentLanguage } = useLanguageStore();
+  const isArabic = currentLanguage === 'ar' || currentLanguage === 'ur';
+  const theme = useTheme();
+
   const { currentReciter, changeReciter } = useReciterStore();
-  const { saveLastRead } = useQuranStore();
+  const {
+    fontSize,
+    setFontSize,
+    saveLastRead,
+    readerDisplayMode,
+    setReaderDisplayMode,
+    toggleBookmark,
+    isBookmarked,
+  } = useQuranStore();
+
   const {
     isPlaying,
-    isLoading: isLoadingAudio,
+    isLoading: audioLoading,
     position,
     duration,
     repeatMode,
-    error: audioError,
     playSurah,
     togglePlayPause,
     stop,
-    seekTo,
     toggleRepeat,
     isCurrentSurah,
-    dismissError,
-    surahText,
   } = useQuranAudio();
-  const insets = useSafeAreaInsets();
 
-  const pageNumber = params.page ? parseInt(params.page, 10) : undefined;
-  const isPageMode = pageNumber !== undefined && !isNaN(pageNumber) && pageNumber >= 1 && pageNumber <= TOTAL_PAGES;
-  const surahNumber = Math.min(Math.max(parseInt(params.surah ?? '1', 10) || 1, 1), 114);
-  const ayahNumber = params.ayah ? parseInt(params.ayah, 10) : undefined;
-  const surahMeta = useMemo(() => getSurahByNumber(surahNumber), [surahNumber]);
+  const initialPage = params.page ? clampPageNumber(parseInt(params.page, 10) || 1) : null;
+  const initialSurah = clampSurahNumber(parseInt(params.surah ?? '1', 10) || 1);
+  const initialAyah = params.ayah ? parseInt(params.ayah, 10) : undefined;
 
-  const [showReciterPicker, setShowReciterPicker] = useState<boolean>(false);
-  const [progressBarWidth, setProgressBarWidth] = useState<number>(Dimensions.get('window').width - 40);
+  const [isPageMode, setIsPageMode] = useState(initialPage !== null);
+  const [activePage, setActivePage] = useState(initialPage ?? 1);
+  const [activeSurah, setActiveSurah] = useState(initialSurah);
+  const [selectedAyah, setSelectedAyah] = useState<number | undefined>(initialAyah);
+  const [selectedSurah, setSelectedSurah] = useState<number | undefined>(initialSurah);
 
-  // النص يأتي من useQuranAudio (الجسر الوحيد) — العرض في FullSurahDisplay
-  const verses = surahText?.verses ?? null;
-  const displaySurahName = surahText?.surahName ?? surahMeta?.name ?? t('quranKareem');
+  const [verses, setVerses] = useState<Verse[]>([]);
+  const [surahName, setSurahName] = useState('');
+  const [loadingVerses, setLoadingVerses] = useState(true);
+  const [tafsirMap, setTafsirMap] = useState<Record<string, string>>({});
+  const [tafsirLoading, setTafsirLoading] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [showReciterModal, setShowReciterModal] = useState(false);
+
+  const surahMeta = useMemo(() => getSurahByNumber(activeSurah), [activeSurah]);
 
   useEffect(() => {
-    if (!isPageMode && surahMeta) {
-      void saveLastRead({
-        surahNumber,
-        surahName: surahMeta.name,
-        surahEnglishName: surahMeta.englishName,
-        ayahNumber: ayahNumber ?? 1,
-        timestamp: Date.now(),
+    let cancelled = false;
+    setLoadingVerses(true);
+    const run = async () => {
+      try {
+        const res = isPageMode
+          ? await fetchPageVerses(activePage)
+          : await fetchSurahVerses(activeSurah);
+        if (cancelled) return;
+        setVerses(res.verses);
+        setSurahName(res.surahName);
+        if (res.verses[0]) {
+          const first = res.verses[0];
+          const meta = getSurahByNumber(first.surahNumber);
+          void saveLastRead({
+            surahNumber: first.surahNumber,
+            surahName: meta?.name ?? res.surahName,
+            surahEnglishName: meta?.englishName ?? '',
+            ayahNumber: initialAyah ?? first.numberInSurah,
+            page: isPageMode ? activePage : first.page,
+            timestamp: Date.now(),
+          });
+        }
+      } catch {
+        if (!cancelled) setVerses([]);
+      } finally {
+        if (!cancelled) setLoadingVerses(false);
+      }
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [isPageMode, activePage, activeSurah, initialAyah, saveLastRead]);
+
+  useEffect(() => {
+    if (readerDisplayMode !== 'tafsir' || verses.length === 0) return;
+    let cancelled = false;
+    setTafsirLoading(true);
+    const sNums = Array.from(new Set(verses.map((v) => v.surahNumber)));
+    void fetchMultiSurahTafsir(sNums)
+      .then((map) => {
+        if (!cancelled) setTafsirMap(map);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setTafsirLoading(false);
       });
-    }
-  }, [surahNumber, surahMeta, ayahNumber, saveLastRead, isPageMode]);
+    return () => {
+      cancelled = true;
+    };
+  }, [readerDisplayMode, verses]);
 
-  const audioErrorRef = useRef<string | null>(null);
-  const tRef = useRef(t);
-  useEffect(() => { tRef.current = t; }, [t]);
-  useEffect(() => {
-    if (audioError && audioError !== audioErrorRef.current) {
-      audioErrorRef.current = audioError;
-      Alert.alert(tRef.current('error'), audioError, [
-        { text: tRef.current('ok'), onPress: () => {
-          audioErrorRef.current = null;
-          dismissError();
-        } },
-      ]);
-    }
-  }, [audioError, dismissError]);
-
-  const isThisSurahPlaying = isPageMode
-    ? (verses?.[0] ? isCurrentSurah(verses[0].surahNumber) : false)
-    : isCurrentSurah(surahNumber);
-
-  const handlePlayPause = useCallback(async () => {
-    if (Platform.OS !== 'web') {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    }
-    if (isPageMode) {
-      const firstSurahMeta = verses?.[0] ? getSurahByNumber(verses[0].surahNumber) : null;
-      if (firstSurahMeta) {
-        await playSurah(firstSurahMeta);
-      }
-    } else if (!isThisSurahPlaying && surahMeta) {
-      await playSurah(surahMeta);
+  const handleBack = () => {
+    if (Platform.OS !== 'web' && router.canGoBack()) {
+      router.back();
     } else {
-      await togglePlayPause();
-    }
-  }, [isPageMode, isThisSurahPlaying, surahMeta, playSurah, togglePlayPause, verses]);
-
-  const handleStop = useCallback(async () => {
-    if (Platform.OS !== 'web') {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    }
-    await stop();
-  }, [stop]);
-
-  const handleRestart = useCallback(async () => {
-    if (Platform.OS !== 'web') {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    }
-    const targetSurah = isPageMode
-      ? (verses?.[0] ? getSurahByNumber(verses[0].surahNumber) : null)
-      : surahMeta;
-    if (!targetSurah) return;
-    if (isCurrentSurah(targetSurah.number)) {
-      await seekTo(0);
-      if (!isPlaying) await togglePlayPause();
-    } else {
-      await playSurah(targetSurah);
-    }
-  }, [isPageMode, surahMeta, verses, isCurrentSurah, seekTo, isPlaying, togglePlayPause, playSurah]);
-
-  const handleReciterSelect = useCallback(async (reciter: ReciterId) => {
-    setShowReciterPicker(false);
-    await changeReciter(reciter);
-    if (isPageMode) {
-      const firstSurahMeta = verses?.[0] ? getSurahByNumber(verses[0].surahNumber) : null;
-      if (firstSurahMeta && (isPlaying || isThisSurahPlaying)) {
-        await playSurah(firstSurahMeta, reciter);
-      }
-    } else if (isThisSurahPlaying && surahMeta) {
-      await playSurah(surahMeta, reciter);
-    }
-  }, [changeReciter, isThisSurahPlaying, isPlaying, surahMeta, playSurah, isPageMode, verses]);
-
-  const handleBack = useCallback(() => {
-    try {
-      if (Platform.OS !== 'web' && router.canGoBack()) {
-        router.back();
-      } else {
-        router.replace('/(tabs)/quran');
-      }
-    } catch {
       router.replace('/(tabs)/quran');
     }
-  }, [router]);
+  };
 
-  const handleSeek = useCallback((millis: number) => {
-    void seekTo(millis);
-  }, [seekTo]);
+  const handlePrev = () => {
+    if (isPageMode) {
+      if (activePage > 1) setActivePage(activePage - 1);
+    } else if (activeSurah > 1) {
+      setActiveSurah(activeSurah - 1);
+    }
+  };
 
-  const handleProgressBarLayout = useCallback((e: LayoutChangeEvent) => {
-    setProgressBarWidth(e.nativeEvent.layout.width);
+  const handleNext = () => {
+    if (isPageMode) {
+      if (activePage < TOTAL_PAGES) setActivePage(activePage + 1);
+    } else if (activeSurah < 114) {
+      setActiveSurah(activeSurah + 1);
+    }
+  };
+
+  const handleCopyVerse = useCallback(async (v: Verse) => {
+    await Clipboard.setStringAsync(`${v.arabicText} ﴿${v.surahName}: ${v.numberInSurah}﴾`);
+    const k = `${v.surahNumber}-${v.numberInSurah}`;
+    setCopiedKey(k);
+    setTimeout(() => setCopiedKey((prev) => (prev === k ? null : prev)), 1500);
   }, []);
 
-  const formatTime = useCallback((millis: number): string => {
-    const totalSeconds = Math.floor(millis / 1000);
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = totalSeconds % 60;
-    return `${minutes}:${seconds.toString().padStart(2, '0')}`;
-  }, []);
+  const handleToggleBookmark = useCallback(
+    (v: Verse) => {
+      toggleBookmark({
+        surahNumber: v.surahNumber,
+        surahName: v.surahName,
+        ayahNumber: v.numberInSurah,
+        page: v.page,
+        snippet: v.arabicText.slice(0, 60),
+      });
+    },
+    [toggleBookmark]
+  );
 
-  const progressPercentage = useMemo(() => {
-    return duration > 0 ? (position / duration) * 100 : 0;
-  }, [position, duration]);
+  const audioTargetSurah = isPageMode
+    ? getSurahByNumber(verses[0]?.surahNumber ?? activeSurah)
+    : surahMeta;
+  const playingCurrent = audioTargetSurah
+    ? isCurrentSurah(audioTargetSurah.number)
+    : false;
+  const accent = theme.secondary;
 
   return (
-    <View style={styles.container} testID="quran-reader-screen">
-      <ReaderHeader title={displaySurahName} onBack={handleBack} />
+    <ThemedBackground testID="quran-reader-screen">
+      <UnifiedHeader
+        title={isPageMode ? `${t('page') || 'صفحة'} ${activePage}` : surahMeta?.name ?? surahName}
+        subtitle={`${RECITER_NAMES[currentReciter]}`}
+        onBack={handleBack}
+        rightAction={
+          <TouchableOpacity
+            onPress={() => setShowReciterModal(true)}
+            style={styles.headerReciterBtn}
+          >
+            <Headphones size={18} color={theme.isGolden ? '#FFD166' : '#FFFFFF'} />
+          </TouchableOpacity>
+        }
+      />
+
+      {/* Reader Controls Strip */}
+      <View
+        style={[
+          styles.controlsBar,
+          { backgroundColor: theme.card, borderBottomColor: theme.border },
+        ]}
+      >
+        <View style={styles.modeGroup}>
+          {(
+            [
+              { id: 'verses', label: isArabic ? 'آيات' : 'Verses', icon: BookOpen },
+              { id: 'mushaf', label: isArabic ? 'مصحف' : 'Mushaf', icon: ScrollText },
+              { id: 'tafsir', label: isArabic ? 'تفسير' : 'Tafsir', icon: BookOpenText },
+            ] as const
+          ).map((m) => {
+            const active = readerDisplayMode === m.id;
+            const Icon = m.icon;
+            return (
+              <TouchableOpacity
+                key={m.id}
+                onPress={() => setReaderDisplayMode(m.id as ReaderDisplayMode)}
+                style={[
+                  styles.modeBtn,
+                  {
+                    backgroundColor: active ? theme.buttonBg : theme.cardElevated,
+                    borderColor: active ? accent : theme.border,
+                  },
+                ]}
+              >
+                <Icon size={13} color={active ? theme.buttonText : theme.textSecondary} />
+                <Text
+                  style={[
+                    styles.modeBtnText,
+                    { color: active ? theme.buttonText : theme.textSecondary },
+                  ]}
+                >
+                  {m.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <View style={styles.fontGroup}>
+          <TouchableOpacity
+            onPress={() => setFontSize(fontSize - 2)}
+            style={[styles.fontBtn, { borderColor: theme.border }]}
+          >
+            <Minus size={14} color={theme.text} />
+          </TouchableOpacity>
+          <Text style={[styles.fontVal, { color: theme.text }]}>{fontSize}</Text>
+          <TouchableOpacity
+            onPress={() => setFontSize(fontSize + 2)}
+            style={[styles.fontBtn, { borderColor: theme.border }]}
+          >
+            <Plus size={14} color={theme.text} />
+          </TouchableOpacity>
+        </View>
+      </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
-          styles.quranPageContainer,
-          { paddingBottom: 200 + insets.bottom },
+          styles.scrollContent,
+          { paddingBottom: Math.max(insets.bottom, 12) + 120 },
         ]}
       >
-        <FullSurahDisplay
-          surahNumber={isPageMode ? undefined : surahNumber}
-          pageNumber={pageNumber}
-        />
-      </ScrollView>
-
-      {/* Audio Player Bar */}
-      <View style={[styles.audioBar, { paddingBottom: 16 + insets.bottom }]}>
-        <View style={styles.audioBarTop}>
-          <TouchableOpacity
-            style={styles.reciterButton}
-            onPress={() => setShowReciterPicker(true)}
-          >
-            <Volume2 size={16} color={GREEN_DARK} />
-            <Text style={[styles.reciterButtonText, androidTextFix]} numberOfLines={1}>
-              {RECITER_NAMES[currentReciter]}
-            </Text>
-          </TouchableOpacity>
-          <Text style={[styles.surahLabel, androidTextFix]} numberOfLines={1}>
-            {isPageMode ? `${t('page')} ${pageNumber}` : surahMeta?.name}
-          </Text>
-        </View>
-
-        {isThisSurahPlaying && duration > 0 && (
-          <View style={styles.progressContainer}>
-            <TouchableOpacity
-              style={styles.progressBar}
-              activeOpacity={1}
-              onLayout={handleProgressBarLayout}
-              onPress={(e) => {
-                const { locationX } = e.nativeEvent;
-                if (progressBarWidth > 0 && duration > 0) {
-                  const pct = Math.max(0, Math.min(1, locationX / progressBarWidth));
-                  void handleSeek(pct * duration);
-                }
-              }}
-            >
-              <View style={[styles.progressFill, { width: `${progressPercentage}%` }]} />
-            </TouchableOpacity>
-            <View style={styles.timeRow}>
-              <Text style={styles.timeText}>{formatTime(position)}</Text>
-              <Text style={styles.timeText}>{formatTime(duration)}</Text>
-            </View>
+        {loadingVerses ? (
+          <View style={styles.loadingWrap}>
+            <ActivityIndicator size="large" color={accent} />
           </View>
+        ) : (
+          <FullSurahDisplay
+            surahNumber={activeSurah}
+            pageNumber={isPageMode ? activePage : undefined}
+            verses={verses}
+            fontSize={fontSize}
+            selectedAyah={selectedAyah}
+            selectedSurah={selectedSurah}
+            displayMode={readerDisplayMode}
+            tafsirMap={tafsirMap}
+            tafsirLoading={tafsirLoading}
+            isBookmarked={isBookmarked}
+            onSelectAyah={(ayahNum, sNum) => {
+              setSelectedAyah(ayahNum);
+              setSelectedSurah(sNum);
+            }}
+            onToggleBookmark={handleToggleBookmark}
+            onCopyVerse={(v) => void handleCopyVerse(v)}
+            copiedAyahKey={copiedKey}
+          />
         )}
 
-        <View style={styles.controlsRow}>
+        {/* Prev / Next Navigation */}
+        <View style={styles.navRow}>
           <TouchableOpacity
-            style={[
-              styles.controlButton,
-              repeatMode === 'surah' && styles.controlButtonActive,
-            ]}
-            onPress={toggleRepeat}
+            onPress={handlePrev}
+            style={[styles.navBtn, { backgroundColor: theme.card, borderColor: theme.border }]}
           >
-            {repeatMode === 'surah' ? (
-              <Repeat1 size={18} color={GREEN_DARK} />
-            ) : (
-              <Repeat size={18} color={GREEN_MUTED} />
-            )}
+            <ChevronRight size={16} color={theme.text} />
+            <Text style={[styles.navBtnText, { color: theme.text }]}>
+              {isArabic ? 'السابق' : 'Previous'}
+            </Text>
           </TouchableOpacity>
-
           <TouchableOpacity
-            style={styles.controlButton}
-            onPress={handleStop}
-            disabled={!isThisSurahPlaying && !isLoadingAudio}
+            onPress={() => setIsPageMode((p) => !p)}
+            style={[styles.navBtn, { backgroundColor: theme.cardElevated, borderColor: theme.border }]}
           >
-            <Square
-              size={18}
-              color={(!isThisSurahPlaying && !isLoadingAudio) ? TEXT_DISABLED : GREEN_DARK}
-              fill={(!isThisSurahPlaying && !isLoadingAudio) ? TEXT_DISABLED : GREEN_DARK}
-            />
+            <Text style={[styles.navBtnText, { color: accent }]}>
+              {isPageMode
+                ? isArabic
+                  ? 'عرض كسورة'
+                  : 'Surah View'
+                : isArabic
+                  ? 'وضع الصفحات'
+                  : 'Page Mode'}
+            </Text>
           </TouchableOpacity>
-
           <TouchableOpacity
-            style={[styles.playButton, isLoadingAudio && styles.playButtonDisabled]}
-            onPress={handlePlayPause}
-            disabled={isLoadingAudio}
+            onPress={handleNext}
+            style={[styles.navBtn, { backgroundColor: theme.card, borderColor: theme.border }]}
           >
-            {isLoadingAudio ? (
-              <ActivityIndicator size="small" color={CARD_WHITE} />
-            ) : (isThisSurahPlaying && isPlaying) ? (
-              <Pause size={26} color={CARD_WHITE} fill={CARD_WHITE} />
-            ) : (
-              <Play size={26} color={CARD_WHITE} fill={CARD_WHITE} />
-            )}
+            <Text style={[styles.navBtnText, { color: theme.text }]}>
+              {isArabic ? 'التالي' : 'Next'}
+            </Text>
+            <ChevronLeft size={16} color={theme.text} />
           </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.controlButton}
-            onPress={handleRestart}
-            disabled={isLoadingAudio}
-          >
-            <RotateCcw size={18} color={isLoadingAudio ? TEXT_DISABLED : GREEN_DARK} />
-          </TouchableOpacity>
-
-          <View style={styles.controlButtonSpacer} />
         </View>
-      </View>
+      </ScrollView>
 
-      {/* Reciter Picker Modal */}
+      {/* Bottom Audio Bar */}
+      {audioTargetSurah && (
+        <View
+          style={[
+            styles.audioDock,
+            {
+              backgroundColor: theme.tabBar,
+              borderTopColor: theme.border,
+              paddingBottom: Math.max(insets.bottom, 10),
+            },
+          ]}
+        >
+          <View style={styles.audioLeft}>
+            <Text style={[styles.audioTitle, { color: theme.text }, androidTextFix]} numberOfLines={1}>
+              {audioTargetSurah.name} · {RECITER_NAMES[currentReciter]}
+            </Text>
+            <Text style={[styles.audioClock, { color: theme.textSecondary }]}>
+              {formatDurationMs(position)} / {formatDurationMs(duration)}
+            </Text>
+          </View>
+          <View style={styles.audioBtns}>
+            <TouchableOpacity onPress={() => void toggleRepeat()} style={styles.iconCircle}>
+              {repeatMode === 'surah' ? (
+                <Repeat1 size={18} color={accent} />
+              ) : (
+                <Repeat size={18} color={theme.textSecondary} />
+              )}
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() =>
+                playingCurrent
+                  ? void togglePlayPause()
+                  : void playSurah(audioTargetSurah, currentReciter)
+              }
+              style={[styles.playDockBtn, { backgroundColor: theme.buttonBg }]}
+            >
+              {playingCurrent && audioLoading ? (
+                <ActivityIndicator size="small" color={theme.buttonText} />
+              ) : playingCurrent && isPlaying ? (
+                <Pause size={18} color={theme.buttonText} fill={theme.buttonText} />
+              ) : (
+                <Play size={18} color={theme.buttonText} fill={theme.buttonText} />
+              )}
+            </TouchableOpacity>
+            {playingCurrent && (
+              <TouchableOpacity onPress={() => void stop()} style={styles.iconCircle}>
+                <Square size={16} color={theme.textSecondary} fill={theme.textSecondary} />
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+      )}
+
+      {/* Reciter Picker */}
       <Modal
-        visible={showReciterPicker}
+        visible={showReciterModal}
         transparent
-        animationType="fade"
-        onRequestClose={() => setShowReciterPicker(false)}
+        animationType="slide"
+        onRequestClose={() => setShowReciterModal(false)}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
             <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, androidTextFix]}>{t('selectReciterTitle')}</Text>
-              <TouchableOpacity onPress={() => setShowReciterPicker(false)}>
-                <Text style={[styles.modalClose, androidTextFix]}>{t('close')}</Text>
+              <Text style={[styles.modalTitle, { color: theme.text }]}>
+                {t('selectReciter') || 'اختر القارئ'}
+              </Text>
+              <TouchableOpacity onPress={() => setShowReciterModal(false)}>
+                <X size={20} color={theme.textSecondary} />
               </TouchableOpacity>
             </View>
-            <ScrollView showsVerticalScrollIndicator={false}>
-              {(Object.keys(RECITER_NAMES) as ReciterId[]).map((id) => (
+            {(Object.keys(RECITER_NAMES) as ReciterId[]).map((id) => {
+              const selected = currentReciter === id;
+              return (
                 <TouchableOpacity
                   key={id}
+                  onPress={() => {
+                    void changeReciter(id);
+                    setShowReciterModal(false);
+                  }}
                   style={[
                     styles.reciterOption,
-                    currentReciter === id && styles.reciterOptionActive,
+                    {
+                      backgroundColor: selected ? theme.primaryLight : theme.cardElevated,
+                      borderColor: selected ? accent : theme.border,
+                    },
                   ]}
-                  onPress={() => handleReciterSelect(id)}
                 >
-                  <Text
-                    style={[
-                      styles.reciterOptionText,
-                      currentReciter === id && styles.reciterOptionTextActive,
-                      androidTextFix,
-                    ]}
-                  >
+                  <Text style={[styles.reciterName, { color: theme.text }]}>
                     {RECITER_NAMES[id]}
                   </Text>
-                  {currentReciter === id ? (
-                    <Text style={styles.checkMark}>✓</Text>
-                  ) : null}
                 </TouchableOpacity>
-              ))}
-            </ScrollView>
+              );
+            })}
           </View>
         </View>
       </Modal>
-    </View>
+    </ThemedBackground>
   );
 }
-
-function ReaderHeader({ title, onBack }: { title: string; onBack: () => void }) {
-  const insets = useSafeAreaInsets();
-  return (
-    <View style={[readerHeaderStyles.header, { paddingTop: insets.top }]}>
-      <View style={readerHeaderStyles.content}>
-        <TouchableOpacity
-          style={readerHeaderStyles.backButton}
-          onPress={onBack}
-          activeOpacity={0.8}
-        >
-          <ChevronLeft size={24} color={GREEN_DARK} />
-        </TouchableOpacity>
-        <View style={readerHeaderStyles.titleContainer}>
-          <Text style={[readerHeaderStyles.title, androidTextFix]} numberOfLines={1}>
-            {title}
-          </Text>
-          <View style={readerHeaderStyles.ornament}>
-            <View style={readerHeaderStyles.ornamentLine} />
-            <View style={readerHeaderStyles.ornamentDiamond} />
-            <View style={readerHeaderStyles.ornamentLine} />
-          </View>
-        </View>
-        <View style={readerHeaderStyles.spacer} />
-      </View>
-    </View>
-  );
-}
-
-const readerHeaderStyles = StyleSheet.create({
-  header: {
-    backgroundColor: CARD_WHITE,
-    paddingBottom: 12,
-    paddingHorizontal: 14,
-    borderBottomLeftRadius: 20,
-    borderBottomRightRadius: 20,
-    ...createShadow({ offsetY: 2, opacity: 0.08, blur: 4, elevation: 3 }),
-  },
-  content: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'space-between' as const,
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: 'rgba(62,107,84,0.1)',
-    justifyContent: 'center' as const,
-    alignItems: 'center' as const,
-  },
-  titleContainer: {
-    flex: 1,
-    alignItems: 'center' as const,
-    marginHorizontal: 12,
-  },
-  title: {
-    fontSize: 22,
-    fontWeight: '700' as const,
-    color: TEXT_DARK,
-    writingDirection: 'rtl',
-    textAlign: 'center',
-  },
-  ornament: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'center',
-    marginTop: 6,
-    gap: 6,
-  },
-  ornamentLine: {
-    width: 24,
-    height: 1,
-    backgroundColor: GREEN_DARK,
-    opacity: 0.5,
-  },
-  ornamentDiamond: {
-    width: 5,
-    height: 5,
-    backgroundColor: GREEN_DARK,
-    transform: [{ rotate: '45deg' }],
-  },
-  spacer: {
-    width: 40,
-  },
-});
 
 const styles = StyleSheet.create({
-  container: {
+  headerReciterBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  controlsBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    gap: 8,
+  },
+  modeGroup: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  modeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 6,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  modeBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  fontGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  fontBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  fontVal: {
+    fontSize: 12,
+    fontWeight: '800',
+    minWidth: 20,
+    textAlign: 'center',
+  },
+  scrollContent: {
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    gap: 12,
+  },
+  loadingWrap: {
+    minHeight: 260,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  navRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 6,
+  },
+  navBtn: {
     flex: 1,
-    backgroundColor: READER_BG,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingVertical: 11,
+    borderRadius: 14,
+    borderWidth: 1,
   },
-  quranPageContainer: {
-    paddingHorizontal: 16,
-    paddingTop: 10,
+  navBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
   },
-  audioBar: {
-    position: 'absolute' as const,
+  audioDock: {
+    position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: CARD_WHITE,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    ...createShadow({ offsetY: -2, opacity: 0.12, blur: 10, elevation: 10 }),
+    borderTopWidth: 1,
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
   },
-  audioBarTop: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'space-between' as const,
-    marginBottom: 12,
-  },
-  reciterButton: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    backgroundColor: 'rgba(62,107,84,0.12)',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    gap: 6,
-    maxWidth: 180,
-  },
-  reciterButtonText: {
-    fontSize: 12,
-    fontWeight: '600' as const,
-    color: GREEN_DARK,
-  },
-  surahLabel: {
-    fontSize: 14,
-    fontWeight: '700' as const,
-    color: TEXT_DARK,
-    writingDirection: 'rtl',
-  },
-  progressContainer: {
-    marginBottom: 12,
-  },
-  progressBar: {
-    height: 4,
-    backgroundColor: 'rgba(47,59,51,0.12)',
-    borderRadius: 2,
-    marginBottom: 6,
-  },
-  progressFill: {
-    height: '100%',
-    backgroundColor: GREEN_DARK,
-    borderRadius: 2,
-  },
-  timeRow: {
-    flexDirection: 'row' as const,
-    justifyContent: 'space-between' as const,
-  },
-  timeText: {
-    color: 'rgba(47,59,51,0.6)',
-    fontSize: 11,
-  },
-  controlsRow: {
-    flexDirection: 'row' as const,
-    justifyContent: 'center' as const,
-    alignItems: 'center' as const,
-    gap: 16,
-  },
-  controlButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(62,107,84,0.08)',
-    justifyContent: 'center' as const,
-    alignItems: 'center' as const,
-  },
-  controlButtonActive: {
-    backgroundColor: 'rgba(62,107,84,0.18)',
-    borderWidth: 1,
-    borderColor: 'rgba(62,107,84,0.4)',
-  },
-  controlButtonSpacer: {
-    width: 44,
-    height: 44,
-  },
-  playButton: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: GREEN_DARK,
-    justifyContent: 'center' as const,
-    alignItems: 'center' as const,
-  },
-  playButtonDisabled: {
-    opacity: 0.6,
-  },
-  modalOverlay: {
+  audioLeft: {
     flex: 1,
-    backgroundColor: 'rgba(47,59,51,0.5)',
-    justifyContent: 'center' as const,
-    alignItems: 'center' as const,
-    padding: 24,
   },
-  modalContent: {
-    backgroundColor: CARD_WHITE,
-    borderRadius: 20,
-    padding: 20,
-    width: '100%',
-    maxWidth: 360,
-    maxHeight: 400,
+  audioTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  audioClock: {
+    fontSize: 11,
+    fontVariant: ['tabular-nums'],
+    marginTop: 2,
+  },
+  audioBtns: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  iconCircle: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  playDockBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'flex-end',
+  },
+  modalCard: {
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
     borderWidth: 1,
-    borderColor: CARD_BORDER,
+    padding: 18,
+    gap: 10,
   },
   modalHeader: {
-    flexDirection: 'row' as const,
-    justifyContent: 'space-between' as const,
-    alignItems: 'center' as const,
-    marginBottom: 16,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(0,0,0,0.07)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
   },
   modalTitle: {
     fontSize: 17,
-    fontWeight: '700' as const,
-    color: TEXT_DARK,
-  },
-  modalClose: {
-    fontSize: 14,
-    color: GREEN_DARK,
-    fontWeight: '600' as const,
+    fontWeight: '800',
   },
   reciterOption: {
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    justifyContent: 'space-between' as const,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    marginBottom: 4,
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
   },
-  reciterOptionActive: {
-    backgroundColor: 'rgba(62,107,84,0.1)',
-  },
-  reciterOptionText: {
+  reciterName: {
     fontSize: 15,
-    color: TEXT_DARK,
-    writingDirection: 'rtl',
-  },
-  reciterOptionTextActive: {
-    color: GREEN_DARK,
-    fontWeight: '700' as const,
-  },
-  checkMark: {
-    color: GREEN_DARK,
-    fontSize: 18,
-    fontWeight: '700' as const,
+    fontWeight: '700',
   },
 });

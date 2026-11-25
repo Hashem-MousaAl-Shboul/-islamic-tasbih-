@@ -1,116 +1,173 @@
-import { memo } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import React, { memo } from 'react';
+import {
+  StyleSheet,
+  Text,
+  View,
+  TouchableOpacity,
+  StyleProp,
+  ViewStyle,
+} from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { androidTextFix } from '@/utils/androidOptimizations';
+import { ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/colors';
+import { useTheme } from '@/theme/ThemeProvider';
+import { androidTextFix } from '@/utils/androidOptimizations';
 
-const GOLD = Colors.secondary;
-const DEEP_GREEN = Colors.primary;
-
-interface UnifiedHeaderProps {
+export interface UnifiedHeaderProps {
   title: string;
-  testID?: string;
-  accessibilityLabel?: string;
+  subtitle?: string;
+  onBack?: () => void;
+  leftAction?: React.ReactNode;
+  rightAction?: React.ReactNode;
+  darkSurface?: boolean;
+  style?: StyleProp<ViewStyle>;
+  showBackButton?: boolean;
 }
 
-/**
- * UnifiedHeader - موحد رأس التطبيق لجميع الشاشات
- * - لون أخضر داكن موحد (#1B4332)
- * - ارتفاع موحد (56px من الأسفل)
- * - حواف سفلية موحدة (24px)
- * - توج محمي بـ SafeAreaView
- * - محاذاة موحدة للعنوان
- */
-const UnifiedHeader = memo(function UnifiedHeader({
+export const UnifiedHeader = memo(function UnifiedHeader({
   title,
-  testID = 'unified-header',
-  accessibilityLabel,
+  subtitle,
+  onBack,
+  leftAction,
+  rightAction,
+  darkSurface = false,
+  style,
 }: UnifiedHeaderProps) {
   const insets = useSafeAreaInsets();
+  const theme = useTheme();
+  const isGolden = theme.mode === 'golden';
+  const useDarkPalette = darkSurface || theme.mode === 'dark';
+
+  const gradientColors: [string, string] = isGolden
+    ? ['#1A1509', '#0B0A07']
+    : useDarkPalette
+      ? ['#151A28', '#1F263A']
+      : [Colors.primary, Colors.primaryDark];
+
+  const textColor = isGolden ? Colors.golden.text : '#FFFFFF';
+  const subtitleColor = isGolden
+    ? 'rgba(245, 196, 81, 0.85)'
+    : 'rgba(255, 255, 255, 0.78)';
+  const borderColor = isGolden
+    ? 'rgba(212, 168, 83, 0.35)'
+    : useDarkPalette
+      ? 'rgba(255, 255, 255, 0.08)'
+      : 'rgba(255, 255, 255, 0.14)';
 
   return (
-    <View
+    <LinearGradient
+      colors={gradientColors}
+      start={{ x: 0, y: 0 }}
+      end={{ x: 1, y: 1 }}
       style={[
-        styles.header,
+        styles.headerContainer,
         {
-          paddingTop: insets.top,
+          paddingTop: insets.top + 8,
+          borderBottomColor: borderColor,
         },
+        style,
       ]}
-      testID={testID}
-      accessible
-      accessibilityLabel={accessibilityLabel || title}
-      accessibilityRole="header"
     >
-      <View style={styles.headerContent}>
-        <Text
-          style={[styles.headerTitle, androidTextFix]}
-          numberOfLines={1}
-          maxFontSizeMultiplier={1.25}
-        >
-          {title}
-        </Text>
-        <View style={styles.ornament}>
-          <View style={styles.ornamentLine} />
-          <View style={styles.ornamentDiamond} />
-          <View style={styles.ornamentLine} />
+      <View style={styles.contentRow}>
+        <View style={styles.sideSlot}>
+          {onBack ? (
+            <TouchableOpacity
+              onPress={onBack}
+              activeOpacity={0.75}
+              style={[
+                styles.backBtn,
+                {
+                  backgroundColor: isGolden
+                    ? 'rgba(212, 168, 83, 0.14)'
+                    : 'rgba(255, 255, 255, 0.12)',
+                  borderColor: isGolden
+                    ? 'rgba(212, 168, 83, 0.4)'
+                    : 'rgba(255, 255, 255, 0.16)',
+                },
+              ]}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+              <ChevronRight size={20} color={isGolden ? Colors.secondary : '#FFFFFF'} />
+            </TouchableOpacity>
+          ) : (
+            leftAction ?? null
+          )}
+        </View>
+
+        <View style={styles.titleSlot}>
+          <Text
+            style={[styles.titleText, { color: textColor }, androidTextFix]}
+            numberOfLines={1}
+          >
+            {title}
+          </Text>
+          {subtitle ? (
+            <Text
+              style={[styles.subtitleText, { color: subtitleColor }, androidTextFix]}
+              numberOfLines={1}
+            >
+              {subtitle}
+            </Text>
+          ) : null}
+        </View>
+
+        <View style={[styles.sideSlot, styles.sideSlotEnd]}>
+          {rightAction ?? null}
         </View>
       </View>
-    </View>
+    </LinearGradient>
   );
 });
 
 UnifiedHeader.displayName = 'UnifiedHeader';
 
 const styles = StyleSheet.create({
-  header: {
-    backgroundColor: DEEP_GREEN,
-    minHeight: 56,
-    paddingBottom: 11,
-    paddingHorizontal: 16,
-    alignItems: 'center',
-    borderBottomLeftRadius: 20,
-    borderBottomRightRadius: 20,
-    // Shadow for iOS
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.14,
-    shadowRadius: 8,
-    // Elevation for Android
-    elevation: 3,
-    // Ensure no gap with status bar
-    marginTop: 0,
+  headerContainer: {
+    paddingBottom: 12,
+    paddingHorizontal: 14,
+    borderBottomWidth: 1,
   },
-  headerContent: {
-    width: '100%',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    fontSize: 22,
-    fontWeight: '700' as const,
-    color: '#FFFFFF',
-    writingDirection: 'rtl',
-    letterSpacing: 0.5,
-    textAlign: 'center',
-  },
-  ornament: {
+  contentRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 6,
+    justifyContent: 'space-between',
+    minHeight: 42,
     gap: 8,
   },
-  ornamentLine: {
-    width: 28,
-    height: 1,
-    backgroundColor: GOLD,
-    opacity: 0.6,
+  sideSlot: {
+    minWidth: 42,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
   },
-  ornamentDiamond: {
-    width: 6,
-    height: 6,
-    backgroundColor: GOLD,
-    transform: [{ rotate: '45deg' }],
+  sideSlotEnd: {
+    justifyContent: 'flex-end',
+  },
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  titleSlot: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  titleText: {
+    fontSize: 18,
+    fontWeight: '700',
+    letterSpacing: 0.2,
+    textAlign: 'center',
+  },
+  subtitleText: {
+    fontSize: 12,
+    marginTop: 2,
+    textAlign: 'center',
   },
 });
 

@@ -1,960 +1,1005 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  FlatList,
-  Platform,
   ActivityIndicator,
+  FlatList,
   Modal,
+  Platform,
   ScrollView,
-  ListRenderItemInfo,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
+import { useQuery } from '@tanstack/react-query';
 import {
-  Play,
-  Pause,
+  Bookmark,
   BookOpen,
   ChevronLeft,
-  Octagon,
-  Volume2,
+  Headphones,
+  Heart,
+  Pause,
+  Play,
+  Search,
+  X,
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
-import { useQuery } from '@tanstack/react-query';
-
 import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useReciterStore } from '@/hooks/useReciterStore';
-import { useQuranStore, type LastReadPosition } from '@/hooks/useQuranStore';
+import { useQuranStore } from '@/hooks/useQuranStore';
 import { useQuranAudio } from '@/hooks/useQuranAudio';
+import { useTheme } from '@/theme/ThemeProvider';
+import { UnifiedHeader } from '@/components/UnifiedHeader';
+import { ThemedBackground } from '@/components/ThemedBackground';
+import { IslamicStarEmblem } from '@/components/IslamicStarEmblem';
+import AdBanner from '@/components/AdBanner';
 import { RECITER_NAMES, type ReciterId } from '@/utils/ttsService';
-import { fetchSurahList } from '@/utils/quranApi';
 import {
-  SURAHS,
-  JUZ_STARTS,
+  fetchSurahList,
+  normalizeArabicText,
+  parseArabicOrLatinNumber,
+  searchQuranVerses,
+  toArabicDigits,
+} from '@/utils/quranApi';
+import {
   HIZB_STARTS,
+  JUZ_STARTS,
+  SURAHS,
   TOTAL_PAGES,
   getSurahByNumber,
+  getSurahTypeLabel,
   type SurahMeta,
 } from '@/utils/quranData';
 import { androidTextFix } from '@/utils/androidOptimizations';
-import { createShadow } from '@/utils/shadowUtils';
-import AdBanner from '@/components/AdBanner';
-import UnifiedHeader from '@/components/UnifiedHeader';
-import QuranMiniPlayer from '@/components/QuranMiniPlayer';
-import { useTheme } from '@/theme/ThemeProvider';
 
-// Colors & Design System — هوية التطبيق الموحدة (أخضر داكن / ذهبي / كريمي)
-const GREEN_DARK = '#1B4332';
-const GOLD = '#D4A853';
-const CREAM = '#FBFAF3';
+type QuranViewTab = 'surah' | 'juz' | 'page' | 'hizb';
+type SurahFilter = 'all' | 'Meccan' | 'Medinan' | 'favorites';
 
-type QuranViewMode = 'surah' | 'juz' | 'page' | 'hizb';
-
-interface ScreenPalette {
-  bg: string;
-  card: string;
-  border: string;
-  text: string;
-  muted: string;
-  /** لون بارز للعناصر التفاعلية والنصوص المميزة */
-  accent: string;
-  /** لون المحتوى فوق العنصر البارز */
-  onAccent: string;
-  /** خلفية شفافة للعناصر النشطة */
-  accentSoft: string;
-  /** لون الذهبي ولون المحتوى فوقه */
-  gold: string;
-  onGold: string;
+interface SurahRowProps {
+  item: SurahMeta;
+  isCurrent: boolean;
+  isPlayingThis: boolean;
+  isLoadingThis: boolean;
+  isFav: boolean;
+  ayahsLabel: string;
+  onOpen: (num: number) => void;
+  onToggleFav: (num: number) => void;
+  onTogglePlay: (surah: SurahMeta) => void;
 }
 
-const LIGHT_PALETTE: ScreenPalette = {
-  bg: '#F7F4EE',
-  card: '#FFFFFF',
-  border: '#D9E1DC',
-  text: '#173B2D',
-  muted: '#5D6F66',
-  accent: '#1B4332',
-  onAccent: '#FFFFFF',
-  accentSoft: 'rgba(27,67,50,0.08)',
-  gold: '#D4A853',
-  onGold: '#1B4332',
-};
-
-const DARK_PALETTE: ScreenPalette = {
-  bg: '#14251D',
-  card: '#232838',
-  border: '#353B4E',
-  text: '#FFFFFF',
-  muted: '#B9C3BD',
-  accent: '#D4A853',
-  onAccent: '#14251D',
-  accentSoft: 'rgba(212,168,83,0.12)',
-  gold: '#D4A853',
-  onGold: '#14251D',
-};
-
-// جلب السور من المصدر الموحّد (utils/quranApi.ts) — الرابط محفوظ هناك فقط
-
-// Sub-components
-const QuranBookIllustration = React.memo(function QuranBookIllustration() {
-  return (
-    <View style={illustrationStyles.container}>
-      <View style={illustrationStyles.bookCover}>
-        <View style={illustrationStyles.bookSpine} />
-        <View style={illustrationStyles.bookPageStack}>
-          <View style={illustrationStyles.page} />
-          <View style={[illustrationStyles.page, illustrationStyles.pageOffset]} />
-        </View>
-        <View style={illustrationStyles.coverCenter}>
-          <Octagon size={32} color={GOLD} strokeWidth={1.5} />
-          <Text style={illustrationStyles.bismillah}>
-            {String.fromCharCode(0x0628, 0x0633, 0x0645, 0x0020, 0x0627, 0x0644, 0x0644, 0x0647)}
-          </Text>
-        </View>
-      </View>
-    </View>
-  );
-});
-
-const LastReadCard = React.memo(function LastReadCard({
-  lastRead,
-  onContinue,
-}: {
-  lastRead: LastReadPosition | null;
-  onContinue: () => void;
-}) {
-  const { t } = useLanguageStore();
-
-  if (!lastRead) return null;
+const SurahRowItem = memo(function SurahRowItem({
+  item,
+  isCurrent,
+  isPlayingThis,
+  isLoadingThis,
+  isFav,
+  ayahsLabel,
+  onOpen,
+  onToggleFav,
+  onTogglePlay,
+}: SurahRowProps) {
+  const theme = useTheme();
+  const accent = theme.secondary;
 
   return (
-    <View style={lastReadStyles.container}>
-      <View style={lastReadStyles.content}>
-        <View style={lastReadStyles.textSection}>
-          <View style={lastReadStyles.badge}>
-            <BookOpen size={14} color="#FFFFFF" />
-            <Text style={[lastReadStyles.badgeText, androidTextFix]}>
-              {t('lastRead')}
-            </Text>
-          </View>
-          <Text style={[lastReadStyles.surahLabel, androidTextFix]}>
-            {t('surah')}
-          </Text>
-          <Text style={[lastReadStyles.surahName, androidTextFix]}>
-            {lastRead.surahName}
-          </Text>
-          <Text style={[lastReadStyles.surahNameTransliteration, androidTextFix]}>
-            {lastRead.surahEnglishName}
-          </Text>
-          <TouchableOpacity
-            style={lastReadStyles.button}
-            onPress={onContinue}
-            activeOpacity={0.8}
-            testID="quran-continue-reading-button"
-          >
-            <Text style={[lastReadStyles.buttonText, androidTextFix]}>
-              {t('backToReading')}
-            </Text>
-            <ChevronLeft size={16} color={GREEN_DARK} />
-          </TouchableOpacity>
-        </View>
-        <QuranBookIllustration />
-      </View>
-    </View>
-  );
-});
-
-const ViewModeTabs = React.memo(function ViewModeTabs({
-  activeMode,
-  onChange,
-  palette,
-}: {
-  activeMode: QuranViewMode;
-  onChange: (mode: QuranViewMode) => void;
-  palette: ScreenPalette;
-}) {
-  const { t } = useLanguageStore();
-
-  const modes: { key: QuranViewMode; label: string }[] = useMemo(
-    () => [
-      { key: 'surah', label: t('surahTab') },
-      { key: 'juz', label: t('juzTab') },
-      { key: 'page', label: t('pageTab') },
-      { key: 'hizb', label: t('hizbTab') },
-    ],
-    [t]
-  );
-
-  return (
-    <View
+    <TouchableOpacity
+      activeOpacity={0.85}
+      onPress={() => onOpen(item.number)}
       style={[
-        tabsStyles.container,
-        { backgroundColor: palette.card, borderColor: palette.border },
+        styles.surahCard,
+        {
+          backgroundColor: isCurrent ? theme.primaryLight : theme.card,
+          borderColor: isCurrent ? accent : theme.border,
+        },
       ]}
     >
-      {modes.map((mode) => {
-        const isActive = activeMode === mode.key;
-        return (
-          <TouchableOpacity
-            key={mode.key}
-            style={[tabsStyles.tab, isActive && tabsStyles.activeTab]}
-            onPress={() => onChange(mode.key)}
-            activeOpacity={0.7}
-            testID={`quran-tab-${mode.key}`}
-          >
-            <Text
-              style={[
-                tabsStyles.tabText,
-                { color: palette.muted },
-                isActive && { color: palette.accent },
-                androidTextFix,
-              ]}
-            >
-              {mode.label}
-            </Text>
-            {isActive && (
-              <View style={[tabsStyles.activeIndicator, { backgroundColor: palette.accent }]} />
-            )}
-          </TouchableOpacity>
-        );
-      })}
-    </View>
-  );
-});
-
-const SurahItem = React.memo(function SurahItem({
-  surah,
-  onPlay,
-  onOpenReader,
-  isPlaying,
-  isLoadingAudio,
-  palette,
-}: {
-  surah: SurahMeta;
-  onPlay: (surah: SurahMeta) => void;
-  onOpenReader: (surah: SurahMeta) => void;
-  isPlaying: boolean;
-  isLoadingAudio: boolean;
-  palette: ScreenPalette;
-}) {
-  const { t } = useLanguageStore();
-
-  const buttonBg = isPlaying ? palette.gold : palette.accent;
-  const buttonFg = isPlaying ? palette.onGold : palette.onAccent;
-
-  return (
-    <TouchableOpacity
-      style={[surahStyles.container, { backgroundColor: palette.card }]}
-      onPress={() => onOpenReader(surah)}
-      activeOpacity={0.7}
-      testID={`quran-surah-${surah.number}`}
-    >
-      <View style={surahStyles.numberBadge}>
-        <Octagon size={38} color={palette.accent} strokeWidth={1.3} style={StyleSheet.absoluteFill} />
-        <Text style={[surahStyles.numberText, { color: palette.accent }, androidTextFix]}>
-          {surah.number}
-        </Text>
-      </View>
-      <View style={surahStyles.textSection}>
-        <Text style={[surahStyles.arabicName, { color: palette.text }, androidTextFix]}>
-          {surah.name}
-        </Text>
-        <View style={surahStyles.metaRow}>
-          <Text style={[surahStyles.transliterationName, { color: palette.muted }, androidTextFix]}>
-            {surah.englishName}
-          </Text>
-          <Text style={[surahStyles.dot, { color: palette.muted }]}>•</Text>
-          <Text style={[surahStyles.ayahCount, { color: palette.muted }, androidTextFix]}>
-            {surah.numberOfAyahs} {t('ayahs')}
-          </Text>
-        </View>
-      </View>
-      <TouchableOpacity
-        style={[surahStyles.playButton, { backgroundColor: buttonBg }]}
-        onPress={() => onPlay(surah)}
-        activeOpacity={0.8}
-        testID={`quran-play-surah-${surah.number}`}
-        accessibilityLabel={`${t('playSurah')} ${surah.name}`}
+      <View
+        style={[
+          styles.emblemBadge,
+          { backgroundColor: theme.cardElevated, borderColor: accent },
+        ]}
       >
-        {isLoadingAudio ? (
-          <ActivityIndicator size="small" color={buttonFg} />
-        ) : isPlaying ? (
-          <Pause size={18} color={buttonFg} fill={buttonFg} />
-        ) : (
-          <Play size={18} color={buttonFg} fill={buttonFg} />
-        )}
-      </TouchableOpacity>
-    </TouchableOpacity>
-  );
-});
+        <Text style={[styles.surahNum, { color: accent }]}>{item.number}</Text>
+      </View>
 
-const JuzItem = React.memo(function JuzItem({
-  juz,
-  onOpen,
-  palette,
-}: {
-  juz: { number: number; startSurah: number; startAyah: number };
-  onOpen: (surahNumber: number, ayahNumber?: number) => void;
-  palette: ScreenPalette;
-}) {
-  const { t } = useLanguageStore();
-  const surah = getSurahByNumber(juz.startSurah);
-
-  return (
-    <TouchableOpacity
-      style={[surahStyles.container, { backgroundColor: palette.card }]}
-      onPress={() => onOpen(juz.startSurah, juz.startAyah)}
-      activeOpacity={0.7}
-    >
-      <View style={surahStyles.numberBadge}>
-        <Octagon size={38} color={palette.accent} strokeWidth={1.3} style={StyleSheet.absoluteFill} />
-        <Text style={[surahStyles.numberText, { color: palette.accent }, androidTextFix]}>
-          {juz.number}
+      <View style={styles.surahInfo}>
+        <Text style={[styles.surahArName, { color: theme.text }, androidTextFix]}>
+          {item.name}
+        </Text>
+        <Text style={[styles.surahMeta, { color: theme.textSecondary }]}>
+          {item.englishName} · {getSurahTypeLabel(item.revelationType)} · {item.numberOfAyahs}{' '}
+          {ayahsLabel}
         </Text>
       </View>
-      <View style={surahStyles.textSection}>
-        <Text style={[surahStyles.arabicName, { color: palette.text }, androidTextFix]}>
-          {t('juzNumber')} {juz.number}
-        </Text>
-        <Text style={[surahStyles.transliterationName, { color: palette.muted }, androidTextFix]}>
-          {surah?.name ?? ''} - {t('ayah')} {juz.startAyah}
-        </Text>
-      </View>
-    </TouchableOpacity>
-  );
-});
 
-const HizbItem = React.memo(function HizbItem({
-  hizb,
-  onOpen,
-  palette,
-}: {
-  hizb: { number: number; startSurah: number; startAyah: number };
-  onOpen: (surahNumber: number, ayahNumber?: number) => void;
-  palette: ScreenPalette;
-}) {
-  const { t } = useLanguageStore();
-  const surah = getSurahByNumber(hizb.startSurah);
+      <View style={styles.surahActions}>
+        <TouchableOpacity
+          onPress={() => onToggleFav(item.number)}
+          style={styles.iconTouch}
+        >
+          <Heart
+            size={16}
+            color={isFav ? '#EF4444' : theme.textSecondary}
+            fill={isFav ? '#EF4444' : 'none'}
+          />
+        </TouchableOpacity>
 
-  return (
-    <TouchableOpacity
-      style={[surahStyles.container, { backgroundColor: palette.card }]}
-      onPress={() => onOpen(hizb.startSurah, hizb.startAyah)}
-      activeOpacity={0.7}
-    >
-      <View style={surahStyles.numberBadge}>
-        <Octagon size={38} color={palette.accent} strokeWidth={1.3} style={StyleSheet.absoluteFill} />
-        <Text style={[surahStyles.numberText, { color: palette.accent }, androidTextFix]}>
-          {hizb.number}
-        </Text>
-      </View>
-      <View style={surahStyles.textSection}>
-        <Text style={[surahStyles.arabicName, { color: palette.text }, androidTextFix]}>
-          {t('hizbNumber')} {hizb.number}
-        </Text>
-        <Text style={[surahStyles.transliterationName, { color: palette.muted }, androidTextFix]}>
-          {surah?.name ?? ''} - {t('ayah')} {hizb.startAyah}
-        </Text>
+        <TouchableOpacity
+          onPress={() => onTogglePlay(item)}
+          style={[
+            styles.playCircle,
+            {
+              backgroundColor: isPlayingThis ? accent : theme.cardElevated,
+              borderColor: isPlayingThis ? accent : theme.border,
+            },
+          ]}
+        >
+          {isLoadingThis ? (
+            <ActivityIndicator size="small" color={accent} />
+          ) : isPlayingThis ? (
+            <Pause size={15} color="#141006" fill="#141006" />
+          ) : (
+            <Play size={15} color={accent} fill={accent} />
+          )}
+        </TouchableOpacity>
       </View>
     </TouchableOpacity>
   );
 });
 
-const PageItem = React.memo(function PageItem({
-  pageNum,
-  onOpenPage,
-  palette,
-}: {
-  pageNum: number;
-  onOpenPage: (page: number) => void;
-  palette: ScreenPalette;
-}) {
-  const { t } = useLanguageStore();
-  return (
-    <TouchableOpacity
-      style={[surahStyles.container, { backgroundColor: palette.card }]}
-      onPress={() => onOpenPage(pageNum)}
-      activeOpacity={0.7}
-    >
-      <View style={surahStyles.numberBadge}>
-        <Octagon size={38} color={palette.accent} strokeWidth={1.3} style={StyleSheet.absoluteFill} />
-        <Text style={[surahStyles.numberText, { color: palette.accent }, androidTextFix]}>
-          {pageNum}
-        </Text>
-      </View>
-      <View style={surahStyles.textSection}>
-        <Text style={[surahStyles.arabicName, { color: palette.text }, androidTextFix]}>
-          {t('page')} {pageNum}
-        </Text>
-        <Text style={[surahStyles.transliterationName, { color: palette.muted }, androidTextFix]}>
-          {t('pageTab')} {pageNum} / {TOTAL_PAGES}
-        </Text>
-      </View>
-    </TouchableOpacity>
-  );
-});
-
-// Main Screen Component
 export default function QuranScreen() {
-  const { t } = useLanguageStore();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { mode } = useTheme();
+  const { t, currentLanguage } = useLanguageStore();
+  const isArabic = currentLanguage === 'ar' || currentLanguage === 'ur';
+  const theme = useTheme();
+
   const { currentReciter, changeReciter } = useReciterStore();
-  const { lastRead } = useQuranStore();
+  const {
+    lastRead,
+    favoriteSurahs,
+    toggleFavoriteSurah,
+    bookmarks,
+  } = useQuranStore();
   const {
     currentSurah,
     isPlaying,
-    isLoading,
+    isLoading: audioLoading,
     playSurah,
-    isCurrentSurah,
+    togglePlayPause,
   } = useQuranAudio();
 
-  const palette = useMemo(
-    () => (mode === 'dark' ? DARK_PALETTE : LIGHT_PALETTE),
-    [mode]
-  );
+  const [activeTab, setActiveTab] = useState<QuranViewTab>('surah');
+  const [surahFilter, setSurahFilter] = useState<SurahFilter>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [pageRangeStart, setPageRangeStart] = useState(1);
+  const [pageJumpInput, setPageJumpInput] = useState('');
+  const [showReciterModal, setShowReciterModal] = useState(false);
 
-  const [activeMode, setActiveMode] = useState<QuranViewMode>('surah');
-  const [showReciterPicker, setShowReciterPicker] = useState<boolean>(false);
-
-  const { data: surahs, isLoading: surahsLoading, isError: surahsError } = useQuery<SurahMeta[]>({
-    queryKey: ['quran-surahs'],
+  const { data: apiSurahs } = useQuery({
+    queryKey: ['surahs-list'],
     queryFn: fetchSurahList,
-    staleTime: Infinity,
-    gcTime: 60 * 60 * 1000,
-    retry: 2,
+    staleTime: 1000 * 60 * 60,
   });
 
-  const surahList = useMemo(() => surahs ?? SURAHS, [surahs]);
+  const surahs = useMemo(
+    () => (apiSurahs && apiSurahs.length > 0 ? apiSurahs : SURAHS),
+    [apiSurahs]
+  );
 
-  const triggerHaptic = useCallback(() => {
-    if (Platform.OS !== 'web') {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    }
-  }, []);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(searchQuery.trim()), 260);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
-  const handlePlaySurah = useCallback((surah: SurahMeta) => {
-    triggerHaptic();
-    void playSurah(surah);
-  }, [playSurah, triggerHaptic]);
+  const normSearch = useMemo(() => normalizeArabicText(searchQuery), [searchQuery]);
+  const debouncedNorm = useMemo(
+    () => normalizeArabicText(debouncedQuery),
+    [debouncedQuery]
+  );
 
-  const handleOpenReader = useCallback((surah: SurahMeta, ayahNumber?: number) => {
-    triggerHaptic();
-    const ayahParam = ayahNumber ? `&ayah=${ayahNumber}` : '';
-    router.push(`/quran-reader?surah=${surah.number}${ayahParam}`);
-  }, [router, triggerHaptic]);
+  const { data: verseHits = [], isFetching: searchingVerses } = useQuery({
+    queryKey: ['quran-verse-search', debouncedNorm],
+    queryFn: () => searchQuranVerses(debouncedQuery, 15),
+    enabled: activeTab === 'surah' && debouncedNorm.length >= 3,
+    staleTime: 1000 * 60 * 30,
+  });
 
-  const handleOpenPageReader = useCallback((page: number) => {
-    triggerHaptic();
-    router.push(`/quran-reader?page=${page}`);
-  }, [router, triggerHaptic]);
+  const filteredSurahs = useMemo(() => {
+    const numQ = parseArabicOrLatinNumber(searchQuery);
+    const lowerQ = searchQuery.trim().toLowerCase();
+    return surahs.filter((s) => {
+      if (surahFilter === 'Meccan' && s.revelationType !== 'Meccan') return false;
+      if (surahFilter === 'Medinan' && s.revelationType !== 'Medinan') return false;
+      if (surahFilter === 'favorites' && !favoriteSurahs.includes(s.number)) return false;
 
-  const handleContinueReading = useCallback(() => {
-    triggerHaptic();
-    const surahNum = lastRead?.surahNumber ?? 1;
-    const ayahNum = lastRead?.ayahNumber ? `&ayah=${lastRead.ayahNumber}` : '';
-    router.push(`/quran-reader?surah=${surahNum}${ayahNum}`);
-  }, [router, lastRead, triggerHaptic]);
-
-  const handleReciterSelect = useCallback(async (reciter: ReciterId) => {
-    setShowReciterPicker(false);
-    await changeReciter(reciter);
-  }, [changeReciter]);
-
-  const listData = useMemo(() => {
-    if (activeMode === 'surah') return surahList;
-    if (activeMode === 'juz') return JUZ_STARTS;
-    if (activeMode === 'hizb') return HIZB_STARTS;
-    return Array.from({ length: TOTAL_PAGES }, (_, i) => i + 1);
-  }, [activeMode, surahList]);
-
-  const handleOpenSurahByNumber = useCallback((surahNum: number, ayahNum?: number) => {
-    const surah = getSurahByNumber(surahNum);
-    if (!surah) return;
-    handleOpenReader(surah, ayahNum);
-  }, [handleOpenReader]);
-
-  const renderItem = useCallback(({ item }: ListRenderItemInfo<any>) => {
-    if (activeMode === 'surah') {
-      const surah = item as SurahMeta;
-      const isThisPlaying = isCurrentSurah(surah.number) && isPlaying;
-      const isThisLoading = isCurrentSurah(surah.number) && isLoading;
+      if (!searchQuery.trim()) return true;
       return (
-        <SurahItem
-          surah={surah}
-          onPlay={handlePlaySurah}
-          onOpenReader={handleOpenReader}
-          isPlaying={isThisPlaying}
-          isLoadingAudio={isThisLoading}
-          palette={palette}
-        />
+        normalizeArabicText(s.name).includes(normSearch) ||
+        s.englishName.toLowerCase().includes(lowerQ) ||
+        s.englishTranslation.toLowerCase().includes(lowerQ) ||
+        (numQ !== null && s.number === numQ)
+      );
+    });
+  }, [surahs, surahFilter, favoriteSurahs, searchQuery, normSearch]);
+
+  const filteredJuz = useMemo(() => {
+    const numQ = parseArabicOrLatinNumber(searchQuery);
+    if (!searchQuery.trim()) return JUZ_STARTS;
+    return JUZ_STARTS.filter((j) => {
+      const sName = getSurahByNumber(j.startSurah)?.name ?? '';
+      return (
+        (numQ !== null && j.number === numQ) ||
+        (normSearch.length > 0 && normalizeArabicText(sName).includes(normSearch))
+      );
+    });
+  }, [searchQuery, normSearch]);
+
+  const filteredHizb = useMemo(() => {
+    const numQ = parseArabicOrLatinNumber(searchQuery);
+    if (!searchQuery.trim()) return HIZB_STARTS;
+    return HIZB_STARTS.filter((h) => {
+      const sName = getSurahByNumber(h.startSurah)?.name ?? '';
+      return (
+        (numQ !== null && h.number === numQ) ||
+        (normSearch.length > 0 && normalizeArabicText(sName).includes(normSearch))
+      );
+    });
+  }, [searchQuery, normSearch]);
+
+  const filteredPages = useMemo(() => {
+    const numQ = parseArabicOrLatinNumber(searchQuery);
+    if (numQ !== null) {
+      return Array.from({ length: TOTAL_PAGES }, (_, i) => i + 1).filter(
+        (p) => p === numQ || String(p).startsWith(String(numQ))
       );
     }
-    if (activeMode === 'juz') {
-      return <JuzItem juz={item} onOpen={handleOpenSurahByNumber} palette={palette} />;
-    }
-    if (activeMode === 'hizb') {
-      return <HizbItem hizb={item} onOpen={handleOpenSurahByNumber} palette={palette} />;
-    }
-    return <PageItem pageNum={item} onOpenPage={handleOpenPageReader} palette={palette} />;
-  }, [activeMode, handlePlaySurah, handleOpenReader, handleOpenSurahByNumber, handleOpenPageReader, isCurrentSurah, isPlaying, isLoading, palette]);
+    const end = Math.min(TOTAL_PAGES, pageRangeStart + 99);
+    return Array.from({ length: end - pageRangeStart + 1 }, (_, i) => pageRangeStart + i);
+  }, [searchQuery, pageRangeStart]);
 
-  const keyExtractor = useCallback((item: any) => {
-    if (activeMode === 'surah') return `surah-${item.number}`;
-    if (activeMode === 'juz') return `juz-${item.number}`;
-    if (activeMode === 'hizb') return `hizb-${item.number}`;
-    return `page-${item}`;
-  }, [activeMode]);
+  const openSurahReader = useCallback(
+    (surahNumber: number, ayahNumber?: number) => {
+      router.push({
+        pathname: '/quran-reader',
+        params: {
+          surah: String(surahNumber),
+          ...(ayahNumber ? { ayah: String(ayahNumber) } : {}),
+        },
+      });
+    },
+    [router]
+  );
 
-  const itemSeparator = useCallback(() => <View style={surahStyles.separator} />, []);
+  const openPageReader = useCallback(
+    (pageNumber: number) => {
+      router.push({
+        pathname: '/quran-reader',
+        params: { page: String(pageNumber) },
+      });
+    },
+    [router]
+  );
 
-  const hasMiniPlayer = currentSurah !== null;
+  const handleToggleSurahPlay = useCallback(
+    (surah: SurahMeta) => {
+      if (Platform.OS !== 'web') {
+        void Haptics.selectionAsync().catch(() => { });
+      }
+      if (currentSurah?.number === surah.number) {
+        void togglePlayPause();
+      } else {
+        void playSurah(surah, currentReciter);
+      }
+    },
+    [currentSurah?.number, currentReciter, playSurah, togglePlayPause]
+  );
 
-  const listHeader = useMemo(() => (
-    <View style={styles.listHeader}>
-      <LastReadCard lastRead={lastRead} onContinue={handleContinueReading} />
-      <ViewModeTabs activeMode={activeMode} onChange={setActiveMode} palette={palette} />
-      <TouchableOpacity
-        style={[
-          styles.reciterBar,
-          { backgroundColor: palette.card, borderColor: palette.border },
-        ]}
-        onPress={() => setShowReciterPicker(true)}
-        activeOpacity={0.7}
-        testID="quran-reciter-bar"
-      >
-        <Volume2 size={16} color={palette.accent} />
-        <Text
-          style={[styles.reciterBarText, { color: palette.accent }, androidTextFix]}
-          numberOfLines={1}
+  const accent = theme.secondary;
+  const ayahsLabel = t('ayahs') || (isArabic ? 'آية' : 'ayahs');
+
+  const listHeader = (
+    <View style={styles.headerSections}>
+      {lastRead && (
+        <TouchableOpacity
+          activeOpacity={0.85}
+          onPress={() =>
+            lastRead.page
+              ? openPageReader(lastRead.page)
+              : openSurahReader(lastRead.surahNumber, lastRead.ayahNumber)
+          }
+          style={[
+            styles.resumeCard,
+            { backgroundColor: theme.card, borderColor: accent },
+          ]}
         >
-          {RECITER_NAMES[currentReciter]}
-        </Text>
-      </TouchableOpacity>
+          <IslamicStarEmblem size={30} color={accent} />
+          <View style={styles.resumeText}>
+            <Text style={[styles.resumeCap, { color: accent }, androidTextFix]}>
+              {t('continueReading') || 'متابعة القراءة'}
+            </Text>
+            <Text style={[styles.resumeTitle, { color: theme.text }, androidTextFix]}>
+              {lastRead.page
+                ? `${t('page') || 'صفحة'} ${lastRead.page} · ${lastRead.surahName}`
+                : `${lastRead.surahName} · ${t('ayah') || 'آية'} ${lastRead.ayahNumber}`}
+            </Text>
+          </View>
+          <ChevronLeft size={18} color={accent} />
+        </TouchableOpacity>
+      )}
+
+      {bookmarks.length > 0 && (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.bookmarkRow}
+        >
+          {bookmarks.slice(0, 8).map((b) => (
+            <TouchableOpacity
+              key={`${b.surahNumber}-${b.ayahNumber}`}
+              onPress={() => openSurahReader(b.surahNumber, b.ayahNumber)}
+              style={[
+                styles.bookmarkChip,
+                { backgroundColor: theme.card, borderColor: theme.border },
+              ]}
+            >
+              <Bookmark size={12} color={accent} fill={accent} />
+              <Text style={[styles.bookmarkText, { color: theme.text }, androidTextFix]}>
+                {b.surahName} ({toArabicDigits(b.ayahNumber)})
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      )}
+
+      <View
+        style={[
+          styles.searchBox,
+          { backgroundColor: theme.card, borderColor: theme.border },
+        ]}
+      >
+        <Search size={16} color={theme.textSecondary} />
+        <TextInput
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+          placeholder={
+            isArabic
+              ? 'ابحث عن سورة، رقم صفحة، أو آية...'
+              : 'Search surah, page, or verse...'
+          }
+          placeholderTextColor={theme.textSecondary}
+          style={[styles.searchInput, { color: theme.text }]}
+        />
+        {searchQuery ? (
+          <TouchableOpacity onPress={() => setSearchQuery('')}>
+            <X size={16} color={theme.textSecondary} />
+          </TouchableOpacity>
+        ) : null}
+      </View>
+
+      <View
+        style={[
+          styles.tabRow,
+          { backgroundColor: theme.card, borderColor: theme.border },
+        ]}
+      >
+        {(
+          [
+            { id: 'surah', label: t('surahs') || (isArabic ? 'السور' : 'Surahs') },
+            { id: 'juz', label: t('juz') || (isArabic ? 'الأجزاء' : 'Juz') },
+            { id: 'page', label: t('pages') || (isArabic ? 'الصفحات' : 'Pages') },
+            { id: 'hizb', label: t('hizb') || (isArabic ? 'الأحزاب' : 'Hizb') },
+          ] as const
+        ).map((tab) => {
+          const active = activeTab === tab.id;
+          return (
+            <TouchableOpacity
+              key={tab.id}
+              onPress={() => setActiveTab(tab.id)}
+              style={[styles.tabBtn, active && { backgroundColor: theme.buttonBg }]}
+            >
+              <Text
+                style={[
+                  styles.tabBtnText,
+                  { color: active ? theme.buttonText : theme.textSecondary },
+                  androidTextFix,
+                ]}
+              >
+                {tab.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      {activeTab === 'surah' && (
+        <View style={styles.filterRow}>
+          {(
+            [
+              { id: 'all', label: t('allAdhkar') || (isArabic ? 'الكل' : 'All') },
+              { id: 'Meccan', label: t('meccan') || (isArabic ? 'مكية' : 'Meccan') },
+              { id: 'Medinan', label: t('medinan') || (isArabic ? 'مدنية' : 'Medinan') },
+              { id: 'favorites', label: t('favorites') || (isArabic ? 'المفضلة' : 'Favorites') },
+            ] as const
+          ).map((f) => {
+            const active = surahFilter === f.id;
+            return (
+              <TouchableOpacity
+                key={f.id}
+                onPress={() => setSurahFilter(f.id)}
+                style={[
+                  styles.filterPill,
+                  {
+                    backgroundColor: active ? theme.primaryLight : theme.card,
+                    borderColor: active ? accent : theme.border,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.filterPillText,
+                    { color: active ? accent : theme.textSecondary },
+                    androidTextFix,
+                  ]}
+                >
+                  {f.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
+
+      {activeTab === 'surah' && debouncedNorm.length >= 3 && (
+        <View
+          style={[
+            styles.hitsCard,
+            { backgroundColor: theme.card, borderColor: theme.border },
+          ]}
+        >
+          <Text style={[styles.hitsTitle, { color: accent }, androidTextFix]}>
+            {searchingVerses
+              ? isArabic
+                ? 'جارٍ البحث في الآيات...'
+                : 'Searching verses...'
+              : isArabic
+                ? `نتائج الآيات (${verseHits.length})`
+                : `Verse Matches (${verseHits.length})`}
+          </Text>
+          {verseHits.map((hit) => (
+            <TouchableOpacity
+              key={`${hit.surahNumber}-${hit.numberInSurah}`}
+              onPress={() => openSurahReader(hit.surahNumber, hit.numberInSurah)}
+              style={[styles.hitRow, { borderBottomColor: theme.border }]}
+            >
+              <Text style={[styles.hitText, { color: theme.text }, androidTextFix]}>
+                {hit.arabicText}
+              </Text>
+              <Text style={[styles.hitMeta, { color: theme.textSecondary }]}>
+                {hit.surahName} · {toArabicDigits(hit.numberInSurah)}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
     </View>
-  ), [lastRead, handleContinueReading, activeMode, currentReciter, palette]);
+  );
 
   return (
-    <View
-      style={[styles.container, { backgroundColor: palette.bg }]}
-      testID="quran-screen"
-      accessibilityLabel="Quran Screen"
-    >
-      <UnifiedHeader title={t('quranKareem')} testID="quran-header" />
-
-      <FlatList
-        data={listData}
-        renderItem={renderItem}
-        keyExtractor={keyExtractor}
-        ItemSeparatorComponent={itemSeparator}
-        ListHeaderComponent={listHeader}
-        ListEmptyComponent={
-          surahsLoading ? (
-            <View style={styles.loadingContainer}>
-              <ActivityIndicator size="large" color={GOLD} />
-              <Text style={[styles.loadingText, { color: palette.muted }, androidTextFix]}>
-                {t('loading')}
-              </Text>
-            </View>
-          ) : surahsError ? (
-            <View style={styles.loadingContainer}>
-              <Text style={[styles.errorText, { color: palette.muted }, androidTextFix]}>
-                {t('errorLoadingVerses')}
-              </Text>
-            </View>
-          ) : undefined
+    <ThemedBackground testID="quran-screen">
+      <UnifiedHeader
+        title={t('quranKareem') || 'القرآن الكريم'}
+        subtitle={`${t('reciter') || 'القارئ'}: ${RECITER_NAMES[currentReciter]}`}
+        rightAction={
+          <TouchableOpacity
+            onPress={() => setShowReciterModal(true)}
+            style={[
+              styles.reciterPill,
+              {
+                backgroundColor: theme.isGolden
+                  ? 'rgba(245, 196, 81, 0.16)'
+                  : 'rgba(255, 255, 255, 0.14)',
+              },
+            ]}
+          >
+            <Headphones size={16} color={theme.isGolden ? '#FFD166' : '#FFFFFF'} />
+          </TouchableOpacity>
         }
-        contentContainerStyle={[
-          styles.listContent,
-          hasMiniPlayer ? { paddingBottom: 192 } : { paddingBottom: 112 },
-        ]}
-        showsVerticalScrollIndicator={false}
-        overScrollMode="never"
-        initialNumToRender={12}
-        maxToRenderPerBatch={20}
-        windowSize={10}
       />
 
-      {hasMiniPlayer ? <QuranMiniPlayer /> : <AdBanner />}
+      {activeTab === 'surah' ? (
+        <FlatList
+          data={filteredSurahs}
+          keyExtractor={(item) => String(item.number)}
+          ListHeaderComponent={listHeader}
+          ListFooterComponent={<AdBanner />}
+          initialNumToRender={10}
+          maxToRenderPerBatch={10}
+          windowSize={5}
+          removeClippedSubviews
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: Math.max(insets.bottom, 12) + 100 },
+          ]}
+          renderItem={({ item }) => (
+            <SurahRowItem
+              item={item}
+              isCurrent={currentSurah?.number === item.number}
+              isPlayingThis={currentSurah?.number === item.number && isPlaying}
+              isLoadingThis={currentSurah?.number === item.number && audioLoading}
+              isFav={favoriteSurahs.includes(item.number)}
+              ayahsLabel={ayahsLabel}
+              onOpen={openSurahReader}
+              onToggleFav={toggleFavoriteSurah}
+              onTogglePlay={handleToggleSurahPlay}
+            />
+          )}
+        />
+      ) : (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: Math.max(insets.bottom, 12) + 100 },
+          ]}
+        >
+          {listHeader}
+
+          {activeTab === 'juz' && (
+            <View style={styles.grid2}>
+              {filteredJuz.map((j) => {
+                const startSurah = getSurahByNumber(j.startSurah);
+                return (
+                  <TouchableOpacity
+                    key={j.number}
+                    onPress={() => openSurahReader(j.startSurah, j.startAyah)}
+                    style={[
+                      styles.gridCard,
+                      { backgroundColor: theme.card, borderColor: theme.border },
+                    ]}
+                  >
+                    <Text style={[styles.gridTitle, { color: accent }]}>
+                      {isArabic ? 'الجزء' : 'Juz'} {toArabicDigits(j.number)}
+                    </Text>
+                    <Text style={[styles.gridSub, { color: theme.text }, androidTextFix]}>
+                      {startSurah?.name} · {t('ayah') || 'آية'} {toArabicDigits(j.startAyah)}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+
+          {activeTab === 'hizb' && (
+            <View style={styles.grid2}>
+              {filteredHizb.map((h) => {
+                const startSurah = getSurahByNumber(h.startSurah);
+                return (
+                  <TouchableOpacity
+                    key={h.number}
+                    onPress={() => openSurahReader(h.startSurah, h.startAyah)}
+                    style={[
+                      styles.gridCard,
+                      { backgroundColor: theme.card, borderColor: theme.border },
+                    ]}
+                  >
+                    <Text style={[styles.gridTitle, { color: accent }]}>
+                      {isArabic ? 'الحزب' : 'Hizb'} {toArabicDigits(h.number)}
+                    </Text>
+                    <Text style={[styles.gridSub, { color: theme.text }, androidTextFix]}>
+                      {startSurah?.name} · {t('ayah') || 'آية'} {toArabicDigits(h.startAyah)}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+
+          {activeTab === 'page' && (
+            <View style={styles.pageSection}>
+              <View style={styles.pageJumpRow}>
+                <TextInput
+                  value={pageJumpInput}
+                  onChangeText={setPageJumpInput}
+                  keyboardType="number-pad"
+                  placeholder={isArabic ? 'انتقال لصفحة (1-604)...' : 'Jump to page (1-604)...'}
+                  placeholderTextColor={theme.textSecondary}
+                  style={[
+                    styles.pageJumpInput,
+                    { backgroundColor: theme.card, borderColor: theme.border, color: theme.text },
+                  ]}
+                />
+                <TouchableOpacity
+                  onPress={() => {
+                    const n = parseArabicOrLatinNumber(pageJumpInput);
+                    if (n && n >= 1 && n <= TOTAL_PAGES) openPageReader(n);
+                  }}
+                  style={[styles.jumpBtn, { backgroundColor: theme.buttonBg }]}
+                >
+                  <BookOpen size={15} color={theme.buttonText} />
+                  <Text style={[styles.jumpBtnText, { color: theme.buttonText }]}>
+                    {isArabic ? 'فتح' : 'Open'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.rangeRow}
+              >
+                {[1, 101, 201, 301, 401, 501, 601].map((start) => {
+                  const selected = pageRangeStart === start;
+                  const end = Math.min(TOTAL_PAGES, start + 99);
+                  return (
+                    <TouchableOpacity
+                      key={start}
+                      onPress={() => setPageRangeStart(start)}
+                      style={[
+                        styles.filterPill,
+                        {
+                          backgroundColor: selected ? theme.buttonBg : theme.card,
+                          borderColor: selected ? accent : theme.border,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={{
+                          color: selected ? theme.buttonText : theme.text,
+                          fontSize: 12,
+                          fontWeight: '700',
+                        }}
+                      >
+                        {start}-{end}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+
+              <View style={styles.pagesGrid}>
+                {filteredPages.map((p) => (
+                  <TouchableOpacity
+                    key={p}
+                    onPress={() => openPageReader(p)}
+                    style={[
+                      styles.pageCell,
+                      { backgroundColor: theme.card, borderColor: theme.border },
+                    ]}
+                  >
+                    <Text style={[styles.pageNum, { color: theme.text }]}>{p}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          )}
+
+          <AdBanner />
+        </ScrollView>
+      )}
 
       <Modal
-        visible={showReciterPicker}
+        visible={showReciterModal}
         transparent
-        animationType="fade"
-        onRequestClose={() => setShowReciterPicker(false)}
+        animationType="slide"
+        onRequestClose={() => setShowReciterModal(false)}
       >
-        <View style={styles.modalOverlay}>
+        <View style={styles.modalBackdrop}>
           <View
             style={[
-              styles.modalContent,
-              { backgroundColor: palette.card, borderColor: palette.border },
+              styles.modalCard,
+              { backgroundColor: theme.card, borderColor: theme.border },
             ]}
           >
             <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: palette.text }, androidTextFix]}>
-                {t('selectReciterTitle')}
+              <Text style={[styles.modalTitle, { color: theme.text }, androidTextFix]}>
+                {t('selectReciter') || 'اختر القارئ'}
               </Text>
-              <TouchableOpacity onPress={() => setShowReciterPicker(false)}>
-                <Text style={[styles.modalClose, { color: palette.accent }, androidTextFix]}>
-                  {t('close')}
-                </Text>
+              <TouchableOpacity onPress={() => setShowReciterModal(false)}>
+                <X size={20} color={theme.textSecondary} />
               </TouchableOpacity>
             </View>
-            <ScrollView showsVerticalScrollIndicator={false}>
-              {(Object.keys(RECITER_NAMES) as ReciterId[]).map((id) => (
-                <TouchableOpacity
-                  key={id}
-                  style={[
-                    styles.reciterOption,
-                    currentReciter === id && { backgroundColor: palette.accentSoft },
-                  ]}
-                  onPress={() => handleReciterSelect(id)}
-                >
-                  <Text
+            <FlatList
+              data={Object.keys(RECITER_NAMES) as ReciterId[]}
+              keyExtractor={(id) => id}
+              renderItem={({ item: id }) => {
+                const selected = currentReciter === id;
+                return (
+                  <TouchableOpacity
+                    onPress={() => {
+                      void changeReciter(id);
+                      setShowReciterModal(false);
+                    }}
                     style={[
-                      styles.reciterOptionText,
-                      { color: palette.text },
-                      currentReciter === id && { color: palette.accent },
-                      androidTextFix,
+                      styles.reciterOption,
+                      {
+                        backgroundColor: selected ? theme.primaryLight : theme.cardElevated,
+                        borderColor: selected ? accent : theme.border,
+                      },
                     ]}
                   >
-                    {RECITER_NAMES[id]}
-                  </Text>
-                  {currentReciter === id && (
-                    <Text style={[styles.checkMark, { color: palette.accent }]}>✓</Text>
-                  )}
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
+                    <Text style={[styles.reciterName, { color: theme.text }, androidTextFix]}>
+                      {RECITER_NAMES[id]}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              }}
+            />
           </View>
         </View>
       </Modal>
-    </View>
+    </ThemedBackground>
   );
 }
 
-// Styles
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#F7F4EE',
-  },
-  listHeader: {
-    paddingTop: 20,
-    paddingHorizontal: 16,
-  },
-  listContent: {
-    paddingHorizontal: 16,
-    paddingBottom: 112,
-  },
-  reciterBar: {
-    flexDirection: 'row',
+  reciterPill: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 12,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
+  },
+  scrollContent: {
+    paddingHorizontal: 12,
+    paddingTop: 10,
     gap: 8,
-    marginBottom: 12,
-    borderWidth: 1,
   },
-  reciterBarText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  loadingContainer: {
-    paddingVertical: 40,
-    alignItems: 'center',
-  },
-  loadingText: {
-    fontSize: 14,
-    marginTop: 12,
-  },
-  errorText: {
-    fontSize: 14,
-    textAlign: 'center',
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(20,37,29,0.55)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  modalContent: {
-    borderRadius: 20,
-    padding: 20,
-    width: '100%',
-    maxWidth: 360,
-    maxHeight: 400,
-    borderWidth: 1,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(0,0,0,0.07)',
-  },
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-  },
-  modalClose: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  reciterOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    borderRadius: 12,
+  headerSections: {
+    gap: 10,
     marginBottom: 4,
   },
-  reciterOptionText: {
-    fontSize: 15,
-    writingDirection: 'rtl',
-  },
-  checkMark: {
-    fontSize: 18,
-    fontWeight: '700',
-  },
-});
-
-const lastReadStyles = StyleSheet.create({
-  container: {
-    backgroundColor: GREEN_DARK,
-    borderRadius: 22,
-    padding: 18,
-    marginBottom: 20,
-    ...createShadow({ offsetY: 4, opacity: 0.18, blur: 14, elevation: 6 }),
-    overflow: 'hidden',
-  },
-  content: {
+  resumeCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 12,
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 13,
   },
-  textSection: {
+  resumeText: {
     flex: 1,
-    alignItems: 'flex-start',
   },
-  badge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(212,168,83,0.25)',
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    gap: 6,
-    marginBottom: 10,
-  },
-  badgeText: {
+  resumeCap: {
     fontSize: 11,
-    fontWeight: '600',
-    color: '#F2E4C0',
+    fontWeight: '800',
   },
-  surahLabel: {
-    fontSize: 13,
-    fontWeight: '500',
-    color: '#FFFFFF',
-    opacity: 0.85,
-    marginBottom: 2,
-  },
-  surahName: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    writingDirection: 'rtl',
-    textAlign: 'left',
-    marginBottom: 4,
-  },
-  surahNameTransliteration: {
+  resumeTitle: {
     fontSize: 14,
-    fontWeight: '500',
-    color: '#FFFFFF',
-    opacity: 0.9,
-    marginBottom: 14,
+    fontWeight: '800',
+    marginTop: 2,
   },
-  button: {
+  bookmarkRow: {
+    gap: 8,
+  },
+  bookmarkChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: CREAM,
-    borderRadius: 14,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
     gap: 6,
-  },
-  buttonText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: GREEN_DARK,
-  },
-});
-
-const illustrationStyles = StyleSheet.create({
-  container: {
-    width: 110,
-    height: 110,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  bookCover: {
-    width: 84,
-    height: 96,
-    backgroundColor: '#E8C87A',
-    borderRadius: 8,
-    borderTopRightRadius: 4,
-    borderBottomRightRadius: 4,
-    justifyContent: 'center',
-    alignItems: 'center',
-    ...createShadow({ offsetY: 4, opacity: 0.15, blur: 8, elevation: 4 }),
-    transform: [{ perspective: 600 }, { rotateY: '-12deg' }],
-  },
-  bookSpine: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    bottom: 0,
-    width: 10,
-    backgroundColor: '#D4A040',
-    borderTopLeftRadius: 8,
-    borderBottomLeftRadius: 8,
-  },
-  bookPageStack: {
-    position: 'absolute',
-    right: -6,
-    top: 4,
-    bottom: 4,
-    width: 14,
-    justifyContent: 'center',
-  },
-  page: {
-    position: 'absolute',
-    right: 0,
-    width: 14,
-    height: '100%',
-    backgroundColor: '#FFFDF5',
-    borderRadius: 2,
-  },
-  pageOffset: {
-    right: -4,
-    width: 12,
-    backgroundColor: '#F5EED6',
-  },
-  coverCenter: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    borderWidth: 1.5,
-    borderColor: GOLD,
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 2,
-  },
-  bismillah: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: GOLD,
-    writingDirection: 'rtl',
-  },
-});
-
-const tabsStyles = StyleSheet.create({
-  container: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: 16,
-    borderRadius: 16,
-    paddingVertical: 4,
-    paddingHorizontal: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 999,
     borderWidth: 1,
-    ...createShadow({ offsetY: 2, opacity: 0.08, blur: 10, elevation: 3 }),
   },
-  tab: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 10,
-    position: 'relative',
+  bookmarkText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
-  activeTab: {},
-  tabText: {
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  activeIndicator: {
-    position: 'absolute',
-    bottom: 2,
-    width: 24,
-    height: 3,
-    borderRadius: 1.5,
-  },
-});
-
-const surahStyles = StyleSheet.create({
-  container: {
+  searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: 16,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    marginVertical: 4,
-    ...createShadow({ offsetY: 2, opacity: 0.06, blur: 8, elevation: 2 }),
+    gap: 8,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    minHeight: 44,
   },
-  numberBadge: {
-    width: 40,
-    height: 40,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
-  },
-  numberText: {
+  searchInput: {
+    flex: 1,
     fontSize: 13,
-    fontWeight: '700',
+    paddingVertical: 8,
   },
-  textSection: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  arabicName: {
-    fontSize: 16,
-    fontWeight: '700',
-    writingDirection: 'rtl',
-    textAlign: 'left',
-    marginBottom: 2,
-  },
-  metaRow: {
+  tabRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 4,
     gap: 4,
   },
-  transliterationName: {
-    fontSize: 13,
-    fontWeight: '500',
-    textAlign: 'left',
+  tabBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 10,
+    alignItems: 'center',
   },
-  dot: {
-    fontSize: 13,
-  },
-  ayahCount: {
+  tabBtnText: {
     fontSize: 12,
-    fontWeight: '400',
+    fontWeight: '800',
   },
-  playButton: {
+  filterRow: {
+    flexDirection: 'row',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  filterPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  filterPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  hitsCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 12,
+    gap: 8,
+  },
+  hitsTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  hitRow: {
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 4,
+  },
+  hitText: {
+    fontSize: 14,
+    lineHeight: 22,
+    textAlign: 'right',
+  },
+  hitMeta: {
+    fontSize: 11,
+  },
+  surahCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 12,
+  },
+  emblemBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    borderWidth: 1.4,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  surahNum: {
+    fontSize: 12,
+    fontWeight: '900',
+  },
+  surahInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  surahArName: {
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  surahMeta: {
+    fontSize: 11,
+  },
+  surahActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  iconTouch: {
+    padding: 6,
+  },
+  playCircle: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    justifyContent: 'center',
+    borderWidth: 1,
     alignItems: 'center',
-    marginLeft: 10,
+    justifyContent: 'center',
   },
-  separator: {
-    height: 0,
+  grid2: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  gridCard: {
+    width: '48.7%',
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 14,
+    gap: 4,
+  },
+  gridTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  gridSub: {
+    fontSize: 12,
+  },
+  pageSection: {
+    gap: 10,
+  },
+  pageJumpRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  pageJumpInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 13,
+  },
+  jumpBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+  },
+  jumpBtnText: {
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  rangeRow: {
+    gap: 8,
+  },
+  pagesGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  pageCell: {
+    width: '18.2%',
+    paddingVertical: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+  },
+  pageNum: {
+    fontSize: 13,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'flex-end',
+  },
+  modalCard: {
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    borderWidth: 1,
+    padding: 18,
+    maxHeight: '70%',
+    gap: 12,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  modalTitle: {
+    fontSize: 17,
+    fontWeight: '800',
+  },
+  reciterOption: {
+    padding: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginBottom: 8,
+  },
+  reciterName: {
+    fontSize: 15,
+    fontWeight: '700',
   },
 });

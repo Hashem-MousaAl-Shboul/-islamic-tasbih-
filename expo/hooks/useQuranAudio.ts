@@ -19,6 +19,7 @@ import {
 } from '@/utils/quranApi';
 import { getQuranRecitationUrl, type ReciterId } from '@/utils/ttsService';
 import { stopAudio as stopYasAI } from '@/utils/yasAI';
+import { audioCoordinator } from '@/utils/audioCoordinator';
 
 export type RepeatMode = 'none' | 'surah';
 
@@ -262,6 +263,7 @@ export const [QuranAudioProvider, useQuranAudio] = createContextHook(() => {
     }
 
     const operationId = ++operationIdRef.current;
+    audioCoordinator.claimFocus('quran');
     clearLoadingTimeout();
     isLoadingRef.current = true;
     isPlayingRef.current = false;
@@ -408,6 +410,15 @@ export const [QuranAudioProvider, useQuranAudio] = createContextHook(() => {
     }).catch(() => {});
     return () => { isMounted = false; };
   }, []);
+
+  useEffect(() => {
+    const unregister = audioCoordinator.register('quran', () => {
+      void stop();
+    });
+    return () => {
+      unregister();
+    };
+  }, [stop]);
 
   useEffect(() => {
     isMountedRef.current = true;
