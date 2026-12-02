@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { Platform, Alert } from 'react-native';
+import { Platform, Alert, NativeModules } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import createContextHook from '@nkzw/create-context-hook';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -21,11 +21,26 @@ function getRCApiKey() {
   }) ?? '';
 }
 
+function isExpoGoOrRork(): boolean {
+  if (Platform.OS === 'web') return false;
+  if (NativeModules?.RorkSandbox) return true;
+  if (NativeModules?.RNPurchases) return false;
+  return Boolean((globalThis as any)?.expo?.modules?.ExpoGo);
+}
+
+function isWebCompatibleRCKey(apiKey: string): boolean {
+  return apiKey.startsWith('test_') || apiKey.startsWith('rcb_');
+}
+
 async function initRevenueCat() {
   if (Platform.OS === 'web' || rcConfigured) return;
   const apiKey = getRCApiKey();
   if (!apiKey) {
     console.log('[RevenueCat] No API key found, skipping configuration');
+    return;
+  }
+  if (isExpoGoOrRork() && !isWebCompatibleRCKey(apiKey)) {
+    console.log('[RevenueCat] Native store unavailable in Expo Go/Rork without a Test Store key, skipping configuration');
     return;
   }
   try {
