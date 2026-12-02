@@ -197,7 +197,7 @@ export default function SettingsScreen() {
           text: t('signOut') || 'تسجيل الخروج',
           style: 'destructive',
           onPress: () => {
-            void logout().then(() => router.replace('/(auth)/sign-in'));
+            void logout().then(() => router.replace('/'));
           },
         },
       ]
@@ -240,8 +240,8 @@ export default function SettingsScreen() {
                 {isAuthenticated && displayEmail
                   ? displayEmail
                   : isArabic
-                    ? 'سجّل الدخول بحساب Google'
-                    : 'Sign in with Google'}
+                    ? 'الدخول التلقائي مفعّل'
+                    : 'Automatic sign-in enabled'}
               </Text>
             </View>
             {isAuthenticated ? (
@@ -256,7 +256,7 @@ export default function SettingsScreen() {
               </TouchableOpacity>
             ) : (
               <TouchableOpacity
-                onPress={() => router.push('/(auth)/sign-in')}
+                onPress={() => router.replace('/')}
                 style={[styles.authActionPill, { backgroundColor: theme.buttonBg }]}
               >
                 <LogIn size={15} color={theme.buttonText} />

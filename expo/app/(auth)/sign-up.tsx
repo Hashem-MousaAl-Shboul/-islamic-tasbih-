@@ -1,92 +1,67 @@
-import { useState, useEffect } from "react";
-import {
-  ActivityIndicator,
-  Image,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  ScrollView,
-  Text,
-} from "react-native";
+import { useState } from "react";
+import { ActivityIndicator, Pressable, ScrollView, Text } from "react-native";
+import { useRouter } from "expo-router";
 
 import { AuthShell, authStyles } from "@/components/AuthShell";
 import { useAuthStore } from "@/hooks/useAuthStore";
 import { useLanguageStore } from "@/hooks/useLanguageStore";
 
 export default function SignUp() {
+  // تسجيل الدخول عبر Google مجمّد مؤقتًا — الدخول تلقائي كزائر
+  const { continueAsGuest, isLoading } = useAuthStore();
   const { t } = useLanguageStore();
+  const router = useRouter();
 
-  const { signInWithGoogle, isLoading, error: authError, clearError } = useAuthStore();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    setError("");
-    clearError();
-  }, [clearError]);
-
-  const handleGoogleSignUp = async () => {
+  const handleEnter = async () => {
     if (busy || isLoading) return;
-
     setBusy(true);
     setError("");
 
     try {
-      await signInWithGoogle();
+      await continueAsGuest();
+      router.replace("/");
     } catch (err: any) {
-      const message = err?.message || t("accountCreationError");
-      setError(message);
+      setError(err?.message || t("accountCreationError"));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <KeyboardAvoidingView
-      style={{ flex: 1 }}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    <ScrollView
+      contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}
+      keyboardShouldPersistTaps="handled"
+      showsVerticalScrollIndicator={false}
     >
-      <ScrollView
-        contentContainerStyle={{ flexGrow: 1, justifyContent: "center" }}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
+      <AuthShell
+        title={t("createAccount") || t("welcomeBack")}
+        subtitle={t("signUpToContinue") || t("signInToContinue")}
       >
-        <AuthShell
-          title={t("createAccount") || t("welcomeBack")}
-          subtitle={t("signUpToContinue") || t("signInToContinue")}
-        >
-          {!!(error || authError) && (
-            <Text style={authStyles.error}>{error || authError}</Text>
-          )}
+        {!!error && <Text style={authStyles.error}>{error}</Text>}
 
-          <Pressable
-            disabled={busy || isLoading}
-            onPress={handleGoogleSignUp}
-            accessibilityRole="button"
-            accessibilityLabel={t("signInWithGoogle")}
-            style={({ pressed }) => [
-              authStyles.googleButton,
-              { marginTop: 24, paddingVertical: 16 },
-              (pressed || busy || isLoading) && authStyles.googleButtonPressed,
-            ]}
-          >
-            {busy || isLoading ? (
-              <ActivityIndicator size="small" color="#1F1F1F" />
-            ) : (
-              <>
-                <Image
-                  source={require("@/assets/images/google-logo.png")}
-                  style={authStyles.googleLogo}
-                  resizeMode="contain"
-                />
-                <Text style={[authStyles.googleButtonText, { fontSize: 16 }]}>
-                  {t("signInWithGoogle")}
-                </Text>
-              </>
-            )}
-          </Pressable>
-        </AuthShell>
-      </ScrollView>
-    </KeyboardAvoidingView>
+        <Pressable
+          disabled={busy || isLoading}
+          onPress={handleEnter}
+          accessibilityRole="button"
+          accessibilityLabel={t("continueAsGuest")}
+          style={({ pressed }) => [
+            authStyles.googleButton,
+            { marginTop: 24, paddingVertical: 16 },
+            pressed && authStyles.googleButtonPressed,
+          ]}
+        >
+          {busy || isLoading ? (
+            <ActivityIndicator size="small" color="#1F1F1F" />
+          ) : (
+            <Text style={[authStyles.googleButtonText, { fontSize: 16 }]}>
+              {t("continueAsGuest")}
+            </Text>
+          )}
+        </Pressable>
+      </AuthShell>
+    </ScrollView>
   );
 }

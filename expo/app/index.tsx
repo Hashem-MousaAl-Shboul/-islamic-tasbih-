@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuthStore } from '@/hooks/useAuthStore';
@@ -12,7 +12,9 @@ const INDEX_TAG = '[Index]';
 export default function Index() {
   const router = useRouter();
   const [loading, setLoading] = useState<boolean>(true);
-  const { user, isLoading: isAuthLoading } = useAuthStore();
+  const { user, isLoading: isAuthLoading, continueAsGuest } = useAuthStore();
+  // ضمان استدعاء الدخول التلقائي مرة واحدة فقط
+  const autoGuestRef = useRef(false);
 
   useEffect(() => {
     let isMounted = true;
@@ -20,8 +22,14 @@ export default function Index() {
     const checkWelcomeStatus = async () => {
       if (isAuthLoading) return;
       if (!user) {
-        router.replace('/(auth)/sign-in');
-        setLoading(false);
+        // الدخول التلقائي كزائر — تسجيل Google مجمّد حاليًا
+        if (!autoGuestRef.current) {
+          autoGuestRef.current = true;
+          console.log(INDEX_TAG, 'No user, signing in automatically as guest');
+          void continueAsGuest().catch((e) =>
+            console.warn(INDEX_TAG, 'Auto guest sign-in failed:', e)
+          );
+        }
         return;
       }
       try {
@@ -54,7 +62,7 @@ export default function Index() {
     return () => {
       isMounted = false;
     };
-  }, [router, user, isAuthLoading]);
+  }, [router, user, isAuthLoading, continueAsGuest]);
 
   return (
     <View style={styles.loader} testID="index-screen">
