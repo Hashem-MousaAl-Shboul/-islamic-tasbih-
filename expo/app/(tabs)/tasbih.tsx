@@ -18,24 +18,19 @@ import { useRouter } from 'expo-router';
 import {
   BarChart3,
   Check,
-  Flame,
   Minus,
   Plus,
   RotateCcw,
-  Sparkles,
   Trash2,
   Trophy,
-  Vibrate,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react-native';
 import { useTasbihStore, type TasbihItem } from '@/hooks/useTasbihStore';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useTheme } from '@/theme/ThemeProvider';
-import { UnifiedHeader } from '@/components/UnifiedHeader';
 import { ThemedBackground } from '@/components/ThemedBackground';
 import { TasbihSceneCanvas } from '@/components/TasbihSceneCanvas';
+import { TasbihCovenantCard } from '@/components/TasbihCovenantCard';
 import { TasbihFocusAudioBar } from '@/components/TasbihFocusAudioBar';
 import { TasbihLeaderboardModal } from '@/components/TasbihLeaderboardModal';
 import AdBanner from '@/components/AdBanner';
@@ -82,6 +77,8 @@ export default function TasbihScreen() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [showPickerModal, setShowPickerModal] = useState(false);
   const [showLeaderboardModal, setShowLeaderboardModal] = useState(false);
+  // وضع عرض الأذكار: الصيغ (القائمة) أو التصنيف (مجمّعة حسب الفئة)
+  const [viewMode, setViewMode] = useState<'forms' | 'categories'>('forms');
 
   const [arabicText, setArabicText] = useState('');
   const [transliteration, setTransliteration] = useState('');
@@ -104,6 +101,48 @@ export default function TasbihScreen() {
   );
 
   const streak = getStreak();
+
+  const displayItems = useMemo(() => {
+    if (viewMode !== 'categories') return activeItems;
+    const order = ['traditional', 'morning', 'evening', 'after-prayer', 'custom'];
+    return [...activeItems].sort(
+      (a, b) => order.indexOf(a.category) - order.indexOf(b.category)
+    );
+  }, [activeItems, viewMode]);
+
+  const handleToggleSound = useCallback(() => {
+    const next = !settings.soundEnabled;
+    updateSettings({ soundEnabled: next });
+    if (next && settings.vibrationEnabled) hapticService.trigger('select');
+  }, [
+    settings.soundEnabled,
+    settings.vibrationEnabled,
+    updateSettings,
+  ]);
+
+  const handleToggleVibration = useCallback(() => {
+    const next = !settings.vibrationEnabled;
+    updateSettings({ vibrationEnabled: next });
+    if (next) hapticService.trigger('tap');
+  }, [settings.vibrationEnabled, updateSettings]);
+
+  const handleEditPledge = useCallback(() => {
+    const pledges = [100, 300, 500, 1000];
+    Alert.alert(
+      isArabic ? 'العهد اليومي' : 'Daily Pledge',
+      isArabic ? 'اختر هدف اليوم' : 'Choose your daily goal',
+      [
+        ...pledges.map((n) => ({
+          text: `${n}`,
+          onPress: () => {
+            if (settings.vibrationEnabled) hapticService.trigger('select');
+            updateSettings({ dailyGoal: n });
+          },
+        })),
+        { text: t('cancel') || 'إلغاء', style: 'cancel' as const },
+      ]
+    );
+  }, [isArabic, settings.vibrationEnabled, t, updateSettings]);
 
   const handleIncrement = useCallback(() => {
     if (!activeDhikr) return;
@@ -211,38 +250,73 @@ export default function TasbihScreen() {
   }
 
   const accentColor = isGolden ? '#FFD166' : isDark ? '#D4A853' : '#B95729';
-  const utilitySurface = isGolden
-    ? 'rgba(26, 22, 12, 0.92)'
-    : isDark
-      ? 'rgba(35, 40, 56, 0.92)'
-      : 'rgba(255, 253, 249, 0.94)';
 
   return (
     <ThemedBackground testID="tasbih-screen">
-      <UnifiedHeader
-        title={t('tasbih') || 'التسبيح'}
-        subtitle={
-          isArabic
-            ? `اليوم: ${stats.todayCount} · الإجمالي: ${stats.totalCount}`
-            : `Today: ${stats.todayCount} · Total: ${stats.totalCount}`
-        }
-        rightAction={
-          <TouchableOpacity
-            onPress={() => router.push('/statistics')}
-            style={[
-              styles.headerIconBtn,
-              {
-                backgroundColor: isGolden
-                  ? 'rgba(245, 196, 81, 0.16)'
-                  : 'rgba(255, 255, 255, 0.14)',
-              },
-            ]}
-            accessibilityLabel={t('statistics') || 'الإحصائيات'}
-          >
-            <BarChart3 size={18} color={isGolden ? '#FFD166' : '#FFFFFF'} />
-          </TouchableOpacity>
-        }
-      />
+      {/* الشريط العلوي: إضافة + تصنيف/صيغ + لوحة المتصدرين + الإحصائيات */}
+      <View style={styles.topBar}>
+        <TouchableOpacity
+          onPress={() => setShowAddModal(true)}
+          style={[styles.addSquare, { backgroundColor: theme.buttonBg }]}
+          accessibilityLabel={t('add') || 'إضافة'}
+        >
+          <Plus size={20} color={theme.buttonText} />
+        </TouchableOpacity>
+
+        <View style={[styles.segmented, { backgroundColor: theme.card, borderColor: theme.border }]}>
+          {([
+            { id: 'categories' as const, label: isArabic ? 'التصنيف' : 'Categories' },
+            { id: 'forms' as const, label: isArabic ? 'الصيغ' : 'Forms' },
+          ]).map((opt) => {
+            const selected = viewMode === opt.id;
+            return (
+              <TouchableOpacity
+                key={opt.id}
+                onPress={() => {
+                  if (settings.vibrationEnabled) hapticService.trigger('select');
+                  setViewMode(opt.id);
+                }}
+                style={[
+                  styles.segmentBtn,
+                  selected && { backgroundColor: theme.buttonBg },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    { color: selected ? theme.buttonText : theme.textSecondary },
+                    androidTextFix,
+                  ]}
+                >
+                  {opt.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <TouchableOpacity
+          onPress={() => setShowLeaderboardModal(true)}
+          style={[
+            styles.topCircleBtn,
+            { backgroundColor: theme.card, borderColor: theme.border },
+          ]}
+          accessibilityLabel={isArabic ? 'لوحة المتصدرين' : 'Leaderboard'}
+        >
+          <Trophy size={17} color={theme.secondary} />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={() => router.push('/statistics')}
+          style={[
+            styles.topCircleBtn,
+            { backgroundColor: theme.card, borderColor: theme.border },
+          ]}
+          accessibilityLabel={t('statistics') || 'الإحصائيات'}
+        >
+          <BarChart3 size={17} color={theme.secondary} />
+        </TouchableOpacity>
+      </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -254,7 +328,7 @@ export default function TasbihScreen() {
         {/* Horizontal Dhikr Selector Pills */}
         <FlatList
           horizontal
-          data={activeItems}
+          data={displayItems}
           keyExtractor={(item) => item.id}
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.chipsRow}
@@ -300,18 +374,6 @@ export default function TasbihScreen() {
                 >
                   {item.arabicText}
                 </Text>
-                <Text
-                  style={[
-                    styles.dhikrTabCount,
-                    {
-                      color: selected
-                        ? theme.buttonText
-                        : theme.textSecondary,
-                    },
-                  ]}
-                >
-                  {item.count}/{item.targetCount}
-                </Text>
               </TouchableOpacity>
             );
           }}
@@ -331,7 +393,20 @@ export default function TasbihScreen() {
           }
         />
 
-        {/* Desert Sanctuary Canvas */}
+        {/* بطاقة العهد اليومي */}
+        <TasbihCovenantCard
+          todayCount={stats.todayCount}
+          pledge={settings.dailyGoal || 300}
+          streak={streak}
+          isArabic={isArabic}
+          onEditPledge={handleEditPledge}
+          soundEnabled={settings.soundEnabled}
+          vibrationEnabled={settings.vibrationEnabled}
+          onToggleSound={handleToggleSound}
+          onToggleVibration={handleToggleVibration}
+        />
+
+        {/* مشهد الليل: الذكر + حلقة العدّ */}
         <TasbihSceneCanvas
           activeDhikr={activeDhikr}
           dhikrList={activeItems}
@@ -348,101 +423,54 @@ export default function TasbihScreen() {
           onOpenAddModal={() => setShowAddModal(true)}
         />
 
-        {/* Relaxing Focus Loop Audio Bar */}
-        <TasbihFocusAudioBar
-          activeDhikrAr={activeDhikr.arabicText}
-          activeDhikrEn={activeDhikr.transliteration}
-          isArabic={isArabic}
-          vibrationEnabled={settings.vibrationEnabled}
-        />
-
-        {/* Floating Action & Stats Utility Bar */}
-        <View
-          style={[
-            styles.utilityBar,
-            { backgroundColor: utilitySurface, borderColor: theme.border },
-          ]}
-        >
-          <View style={styles.utilitySide}>
-            <TouchableOpacity
-              onPress={() => {
-                const next = !settings.soundEnabled;
-                updateSettings({ soundEnabled: next });
-                if (next && settings.vibrationEnabled) hapticService.trigger('select');
-              }}
-              style={[
-                styles.utilIconBtn,
-                settings.soundEnabled && { backgroundColor: theme.primaryLight },
-              ]}
-              accessibilityLabel={t('sound') || 'الصوت'}
-            >
-              {settings.soundEnabled ? (
-                <Volume2 size={17} color={accentColor} />
-              ) : (
-                <VolumeX size={17} color={theme.textSecondary} />
-              )}
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() => {
-                const next = !settings.vibrationEnabled;
-                updateSettings({ vibrationEnabled: next });
-                if (next) hapticService.trigger('tap');
-              }}
-              style={[
-                styles.utilIconBtn,
-                settings.vibrationEnabled && { backgroundColor: theme.primaryLight },
-              ]}
-              accessibilityLabel={t('vibration') || 'الاهتزاز'}
-            >
-              <Vibrate
-                size={17}
-                color={settings.vibrationEnabled ? accentColor : theme.textSecondary}
-              />
-            </TouchableOpacity>
-          </View>
-
-          <TouchableOpacity
-            onPress={() => router.push('/statistics')}
-            style={styles.centerStatsBtn}
-          >
-            <Sparkles size={13} color={accentColor} />
-            <Text style={[styles.centerStatText, { color: theme.text }]}>
-              {t('today') || 'اليوم'}: {stats.todayCount}
-            </Text>
-            <Text style={{ color: theme.textSecondary }}>·</Text>
-            <Flame size={13} color="#F59E0B" />
-            <Text style={[styles.centerStatText, { color: theme.text }]}>
-              {streak} {t('days') || 'يوم'}
-            </Text>
-          </TouchableOpacity>
-
-          <View style={styles.utilitySide}>
-            <TouchableOpacity
-              onPress={() => setShowLeaderboardModal(true)}
-              style={[styles.utilIconBtn, { backgroundColor: theme.primaryLight }]}
-              accessibilityLabel={isArabic ? 'لوحة المتصدرين' : 'Leaderboard'}
-            >
-              <Trophy size={16} color={accentColor} />
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={handleDecrement}
-              disabled={activeDhikr.count <= 0}
-              style={[styles.utilIconBtn, activeDhikr.count <= 0 && styles.disabledBtn]}
-              accessibilityLabel={t('undo') || 'تراجع'}
-            >
-              <Minus size={17} color={theme.text} />
-            </TouchableOpacity>
-
+        {/* شريط سفلي: تصفير/تراجع + صوت الذكر */}
+        <View style={styles.bottomBar}>
+          <View style={styles.bottomActionsCol}>
             <TouchableOpacity
               onPress={handleReset}
               disabled={activeDhikr.count <= 0}
-              style={[styles.utilIconBtn, activeDhikr.count <= 0 && styles.disabledBtn]}
+              style={[
+                styles.resetPill,
+                {
+                  backgroundColor: theme.buttonBg,
+                  opacity: activeDhikr.count <= 0 ? 0.4 : 1,
+                },
+              ]}
               accessibilityLabel={t('reset') || 'تصفير'}
             >
-              <RotateCcw size={16} color={theme.text} />
+              <RotateCcw size={15} color={theme.buttonText} />
+              <Text style={[styles.resetPillText, { color: theme.buttonText }, androidTextFix]}>
+                {t('reset') || 'تصفير'}
+              </Text>
             </TouchableOpacity>
+            <TouchableOpacity
+              onPress={handleDecrement}
+              disabled={activeDhikr.count <= 0}
+              style={[
+                styles.resetPill,
+                {
+                  backgroundColor: theme.card,
+                  borderWidth: 1,
+                  borderColor: theme.border,
+                  opacity: activeDhikr.count <= 0 ? 0.4 : 1,
+                },
+              ]}
+              accessibilityLabel={t('undo') || 'تراجع'}
+            >
+              <Minus size={15} color={accentColor} />
+              <Text style={[styles.resetPillText, { color: theme.text }, androidTextFix]}>
+                {t('undo') || 'تراجع'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.audioWrap}>
+            <TasbihFocusAudioBar
+              activeDhikrAr={activeDhikr.arabicText}
+              activeDhikrEn={activeDhikr.transliteration}
+              isArabic={isArabic}
+              vibrationEnabled={settings.vibrationEnabled}
+            />
           </View>
         </View>
 
@@ -667,6 +695,68 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  addSquare: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  segmented: {
+    flex: 1,
+    flexDirection: 'row',
+    borderRadius: 999,
+    borderWidth: 1,
+    padding: 3,
+    gap: 2,
+  },
+  segmentBtn: {
+    flex: 1,
+    paddingVertical: 7,
+    borderRadius: 999,
+    alignItems: 'center',
+  },
+  segmentText: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  topCircleBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bottomBar: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 8,
+  },
+  bottomActionsCol: {
+    gap: 6,
+  },
+  resetPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 13,
+  },
+  resetPillText: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  audioWrap: {
+    flex: 1,
   },
   scrollContent: {
     paddingHorizontal: 12,

@@ -19,7 +19,7 @@
     "@nkzw/create-context-hook": "1.1.0",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-google-signin/google-signin": "16.2.0",
-    "@rork-ai/toolkit-sdk": "0.4.5",
+    "@rork-ai/toolkit-sdk": "0.4.7",
     "@supabase/supabase-js": "2.118.0",
     "@tanstack/react-query": "5.105.0",
     "expo": "~58.0.23",
