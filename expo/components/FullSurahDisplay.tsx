@@ -284,7 +284,7 @@ export default function FullSurahDisplay({
                         style={styles.iconBtn}
                       >
                         {copied ? (
-                          <Check size={15} color="#10B981" />
+                          <Check size={15} color="#C97A1E" />
                         ) : (
                           <Copy size={15} color={theme.textSecondary} />
                         )}

@@ -211,10 +211,10 @@ export default function QiblaScreen() {
 
   const accuracyConfig = useMemo(() => {
     if (accuracy === 'high') {
-      return { color: '#2D8B6F', label: t('accuracyHigh') || 'ممتازة', dots: 3 };
+      return { color: '#B4561F', label: t('accuracyHigh') || 'ممتازة', dots: 3 };
     }
     if (accuracy === 'medium') {
-      return { color: '#D4A853', label: t('accuracyMedium') || 'جيدة', dots: 2 };
+      return { color: '#D9874D', label: t('accuracyMedium') || 'جيدة', dots: 2 };
     }
     if (accuracy === 'low') {
       return { color: '#C84F4F', label: t('accuracyLow') || 'ضعيفة', dots: 1 };
@@ -259,7 +259,7 @@ export default function QiblaScreen() {
             onPress={() => setShowInfoModal(true)}
             style={styles.headerBtn}
           >
-            <Info size={18} color={isGolden ? '#FFD166' : '#FFFFFF'} />
+            <Info size={18} color={theme.primary} />
           </TouchableOpacity>
         }
         rightAction={
@@ -267,7 +267,7 @@ export default function QiblaScreen() {
             onPress={() => setShowStylePicker(true)}
             style={styles.headerBtn}
           >
-            <Palette size={18} color={isGolden ? '#FFD166' : '#FFFFFF'} />
+            <Palette size={18} color={theme.primary} />
           </TouchableOpacity>
         }
       />
@@ -285,19 +285,19 @@ export default function QiblaScreen() {
             styles.guidanceBanner,
             {
               backgroundColor: isAligned ? theme.primaryLight : theme.card,
-              borderColor: isAligned ? '#10B981' : theme.border,
+              borderColor: isAligned ? '#C97A1E' : theme.border,
             },
           ]}
         >
           {isAligned ? (
-            <CheckCircle2 size={18} color="#10B981" />
+            <CheckCircle2 size={18} color="#C97A1E" />
           ) : (
             <CompassIcon size={18} color={accent} />
           )}
           <Text
             style={[
               styles.guidanceText,
-              { color: isAligned ? '#10B981' : theme.text },
+              { color: isAligned ? '#C97A1E' : theme.text },
               androidTextFix,
             ]}
           >
@@ -326,7 +326,7 @@ export default function QiblaScreen() {
               cy={half}
               r={half - 4}
               fill="url(#compassFace)"
-              stroke={isAligned ? '#10B981' : styleOpt.ringGradient[0]}
+              stroke={isAligned ? '#C97A1E' : styleOpt.ringGradient[0]}
               strokeWidth={isAligned ? 4 : 3}
             />
             <Circle
@@ -386,7 +386,7 @@ export default function QiblaScreen() {
                   cx={half}
                   cy={18}
                   r={10}
-                  fill={isAligned ? '#10B981' : arrowOpt.markerColor}
+                  fill={isAligned ? '#C97A1E' : arrowOpt.markerColor}
                 />
                 <SvgText
                   x={half}
@@ -405,7 +405,7 @@ export default function QiblaScreen() {
             <G rotation={relativeAngle} origin={`${half}, ${half}`}>
               <Polygon
                 points={`${half},${half - (half - 44)} ${half - 10},${half + 14} ${half},${half + 2} ${half + 10},${half + 14}`}
-                fill={isAligned ? '#10B981' : arrowOpt.color}
+                fill={isAligned ? '#C97A1E' : arrowOpt.color}
               />
               <Polygon
                 points={`${half},${half + (half - 58)} ${half - 6},${half + 10} ${half + 6},${half + 10}`}
@@ -420,7 +420,7 @@ export default function QiblaScreen() {
               cy={half}
               r={10}
               fill={theme.card}
-              stroke={isAligned ? '#10B981' : accent}
+              stroke={isAligned ? '#C97A1E' : accent}
               strokeWidth={3}
             />
           </Svg>
@@ -719,7 +719,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.14)',
+    backgroundColor: 'rgba(217,135,77,0.18)',
     alignItems: 'center',
     justifyContent: 'center',
   },

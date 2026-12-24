@@ -4,11 +4,11 @@ import Svg, { Path, Defs, LinearGradient as SvgLinearGradient, Stop } from 'reac
 import { CheckCircle } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 
-const GOLD = '#D4A853' as const;
+const GOLD = '#D9874D' as const;
 const DEEP_GOLD = '#B8923E' as const;
 const CREAM = '#FAF4E8' as const;
 const IVORY = '#FFFDF8' as const;
-const DEEP_GREEN = '#1B4332' as const;
+const DEEP_GREEN = '#A9481C' as const;
 
 let idCounter = 0;
 function useUniqueId(prefix: string): string {
@@ -179,7 +179,7 @@ const PolygonCounterComponent: React.FC<PolygonCounterProps> = ({
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      android_ripple={{ color: 'rgba(212,168,83,0.15)', borderless: true, radius: size / 2 }}
+      android_ripple={{ color: 'rgba(217,135,77,0.15)', borderless: true, radius: size / 2 }}
       style={({ pressed }) => [
         styles.container,
         { width: size, height: size },
@@ -220,7 +220,7 @@ const styles = StyleSheet.create({
     ...Platform.select({
       android: { elevation: 12 },
       ios: {
-        shadowColor: '#D4A853',
+        shadowColor: '#D9874D',
         shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.3,
         shadowRadius: 20,

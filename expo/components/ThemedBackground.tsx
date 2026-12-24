@@ -29,7 +29,7 @@ export const ThemedBackground = memo(function ThemedBackground({
         ? {
             ...backgroundTheme,
             type: 'gradient' as const,
-            colors: ['#16213E', '#0F172A'] as const,
+            colors: ['#1A100C', '#1A100C'] as const,
             contentTint: 'light' as const,
           }
         : backgroundTheme;

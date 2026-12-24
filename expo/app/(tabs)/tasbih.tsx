@@ -43,11 +43,11 @@ import { soundService } from '@/utils/soundService';
 import { androidTextFix } from '@/utils/androidOptimizations';
 
 const PRESET_COLORS = [
-  '#2D8B6F',
+  '#B4561F',
   '#3777A8',
   '#7656A8',
-  '#D4A853',
-  '#238A86',
+  '#D9874D',
+  '#C4603A',
   '#B85D78',
 ] as const;
 
@@ -243,11 +243,11 @@ export default function TasbihScreen() {
 
       <TouchableOpacity
         onPress={() => setShowMenu(true)}
-        style={[styles.menuBtn, { top: insets.top + 8 }]}
+        style={[styles.menuBtn, { top: insets.top + 8, backgroundColor: theme.card, borderColor: theme.border }]}
         accessibilityRole="button"
         accessibilityLabel={isArabic ? 'أدوات التسبيح' : 'Tasbih tools'}
       >
-        <MoreHorizontal size={20} color="#5C4033" />
+        <MoreHorizontal size={20} color={theme.text} />
       </TouchableOpacity>
 
       <View

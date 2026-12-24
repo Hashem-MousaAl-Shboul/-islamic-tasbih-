@@ -13,8 +13,8 @@ import { useTheme } from '@/theme/ThemeProvider';
 import { createShadow } from '@/utils/shadowUtils';
 
 // ألوان هوية التطبيق (أخضر داكن + ذهبي)
-const DEEP_GREEN = '#1B4332';
-const GOLD = '#D4A853';
+const DEEP_GREEN = '#A9481C';
+const GOLD = '#D9874D';
 
 interface UpdatePromptProps {
   visible: boolean;
@@ -46,7 +46,7 @@ export default function UpdatePrompt({
         <View
           style={[
             styles.card,
-            isDark && { backgroundColor: '#232838' },
+            isDark && { backgroundColor: '#271912' },
             ...[createShadow({ offsetY: 6, opacity: 0.25, blur: 24, elevation: 12 })],
           ]}
         >
@@ -90,7 +90,7 @@ const androidFix = { writingDirection: 'rtl' as const };
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(27,31,46,0.55)',
+    backgroundColor: 'rgba(26,16,12,0.55)',
     justifyContent: 'center',
     alignItems: 'center',
     padding: 28,
@@ -108,7 +108,7 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: 'rgba(212,168,83,0.16)',
+    backgroundColor: 'rgba(217,135,77,0.16)',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 16,
@@ -123,7 +123,7 @@ const styles = StyleSheet.create({
   body: {
     fontSize: 14,
     fontWeight: '500',
-    color: '#5A6B5E',
+    color: '#6B3D26',
     textAlign: 'center',
     lineHeight: 22,
     marginBottom: 22,
@@ -152,6 +152,6 @@ const styles = StyleSheet.create({
   laterButtonText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#8A9B91',
+    color: '#9A7462',
   },
 });

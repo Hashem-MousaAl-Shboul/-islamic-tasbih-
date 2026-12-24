@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
   container: {
     width: '100%',
     alignItems: 'center',
-    backgroundColor: '#F7F4EE',
+    backgroundColor: 'transparent',
     justifyContent: 'center',
     paddingVertical: 4,
   },

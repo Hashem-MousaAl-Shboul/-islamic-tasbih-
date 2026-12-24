@@ -52,8 +52,8 @@ export default function PrivacyPolicyScreen() {
   const bodyColor = theme.isGolden
     ? '#EFE5C8'
     : theme.isDarkLike
-      ? '#CBD5CE'
-      : '#46574F';
+      ? '#E8D3C2'
+      : '#6B3D26';
 
   return (
     <ThemedBackground testID="privacy-policy-screen">
@@ -73,7 +73,7 @@ export default function PrivacyPolicyScreen() {
           ]}
         >
           <View style={[styles.cardHeader, { borderBottomColor: theme.border }]}>
-            <ShieldCheck size={22} color={theme.isGolden ? theme.secondary : '#2D8B6F'} />
+            <ShieldCheck size={22} color={theme.isGolden ? theme.secondary : '#B4561F'} />
             <View style={styles.headerText}>
               <Text style={[styles.title, { color: theme.text }, androidTextFix]}>
                 {t('privacy') || 'سياسة الخصوصية'}

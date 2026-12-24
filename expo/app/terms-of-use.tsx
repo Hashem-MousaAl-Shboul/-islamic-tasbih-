@@ -50,8 +50,8 @@ export default function TermsOfUseScreen() {
   const bodyColor = theme.isGolden
     ? '#EFE5C8'
     : theme.isDarkLike
-      ? '#CBD5CE'
-      : '#46574F';
+      ? '#E8D3C2'
+      : '#6B3D26';
 
   return (
     <ThemedBackground testID="terms-of-use-screen">

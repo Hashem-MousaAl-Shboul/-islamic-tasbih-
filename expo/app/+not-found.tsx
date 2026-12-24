@@ -1,22 +1,24 @@
 import { Link, Stack } from "expo-router";
 import { StyleSheet, Text, View } from "react-native";
+import { useTheme } from "@/theme/ThemeProvider";
 
-const DEEP_GREEN = '#1B4332';
-const GOLD = '#D4A853';
-const IVORY = '#F7F4EE';
-const TEXT_MUTED = '#8A9B91';
+const DEEP_GREEN = '#A9481C';
+const GOLD = '#D9874D';
+const IVORY = '#FDEFDF';
+const TEXT_MUTED = '#9A7462';
 
 export default function NotFoundScreen() {
+  const theme = useTheme();
   console.log('[NotFound] Rendering 404 screen');
 
   return (
     <>
       <Stack.Screen options={{ title: "\u063a\u064a\u0631 \u0645\u0648\u062c\u0648\u062f" }} />
-      <View style={styles.container} testID="not-found-screen">
+      <View style={[styles.container, { backgroundColor: theme.background }]} testID="not-found-screen">
         <View style={styles.iconCircle}>
           <Text style={styles.icon}>٤٠٤</Text>
         </View>
-        <Text style={styles.title}>هذه الصفحة غير موجودة</Text>
+        <Text style={[styles.title, { color: theme.text }]}>هذه الصفحة غير موجودة</Text>
         <Text style={styles.subtitle}>الصفحة التي تبحث عنها غير متوفرة</Text>
         <Link href="/" style={styles.link} testID="not-found-home-link">
           <Text style={styles.linkText}>العودة للرئيسية</Text>

@@ -87,11 +87,11 @@ export const OptimizedTabBar = memo(function OptimizedTabBar({
   const containerBg = isGolden
     ? 'rgba(18, 15, 8, 0.96)'
     : isDark
-      ? 'rgba(23, 28, 41, 0.96)'
+      ? 'rgba(33, 21, 16, 0.96)'
       : 'rgba(255, 253, 249, 0.96)';
 
   const containerBorder = isGolden
-    ? 'rgba(212, 168, 83, 0.45)'
+    ? 'rgba(217, 135, 77, 0.45)'
     : isDark
       ? 'rgba(255, 255, 255, 0.1)'
       : 'rgba(23, 59, 45, 0.12)';
@@ -99,20 +99,20 @@ export const OptimizedTabBar = memo(function OptimizedTabBar({
   const activeColor = isGolden
     ? '#F5C451'
     : isDark
-      ? '#D4A853'
+      ? '#D9874D'
       : Colors.primary;
 
   const activePillBg = isGolden
     ? 'rgba(245, 196, 81, 0.16)'
     : isDark
-      ? 'rgba(212, 168, 83, 0.16)'
+      ? 'rgba(217, 135, 77, 0.16)'
       : 'rgba(27, 67, 50, 0.1)';
 
   const inactiveColor = isGolden
     ? 'rgba(255, 247, 223, 0.62)'
     : isDark
       ? '#8B95AA'
-      : '#66756D';
+      : '#8A6A58';
 
   const renderIcon = (routeName: string, color: string) => {
     switch (routeName) {

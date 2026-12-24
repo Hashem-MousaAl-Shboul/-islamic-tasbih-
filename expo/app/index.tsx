@@ -2,15 +2,16 @@ import { useRouter } from 'expo-router';
 import { useState, useEffect } from 'react';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useTheme } from '@/theme/ThemeProvider';
 import { useAuthStore } from '@/hooks/useAuthStore';
 
 const WELCOME_SEEN_KEY = 'welcome_screen_seen';
-const GOLD = '#D4A853';
-const BG_COLOR = '#0A1A14';
+const GOLD = '#D9874D';
 const INDEX_TAG = '[Index]';
 
 export default function Index() {
   const router = useRouter();
+  const theme = useTheme();
   const [loading, setLoading] = useState<boolean>(true);
   const { user, isLoading: isAuthLoading } = useAuthStore();
 
@@ -57,7 +58,7 @@ export default function Index() {
   }, [router, user, isAuthLoading]);
 
   return (
-    <View style={styles.loader} testID="index-screen">
+    <View style={[styles.loader, { backgroundColor: theme.background }]} testID="index-screen">
       {loading && <ActivityIndicator size="large" color={GOLD} />}
     </View>
   );
@@ -68,6 +69,5 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: BG_COLOR,
   },
 });

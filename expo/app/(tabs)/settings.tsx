@@ -25,7 +25,6 @@ import {
   LogOut,
   MessageCircle,
   Moon,
-  Palette,
   RotateCcw,
   Share2,
   Shield,
@@ -39,14 +38,13 @@ import {
   Volume2,
 } from 'lucide-react-native';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
-import { useTasbihStore, type BackgroundThemeKey } from '@/hooks/useTasbihStore';
+import { useTasbihStore } from '@/hooks/useTasbihStore';
 import { useAuthStore } from '@/hooks/useAuthStore';
 import { useNotifications } from '@/hooks/useNotifications';
-import { useTheme, type ColorThemeKey, type ThemeMode } from '@/theme/ThemeProvider';
+import { useTheme, type ThemeMode } from '@/theme/ThemeProvider';
 import { UnifiedHeader } from '@/components/UnifiedHeader';
 import { ThemedBackground } from '@/components/ThemedBackground';
 import { LanguagePicker } from '@/components/LanguagePicker';
-import { ColorThemePicker } from '@/components/ColorThemePicker';
 import CompassStylePicker from '@/components/CompassStylePicker';
 import AdBanner from '@/components/AdBanner';
 import { hapticService, type HapticIntensity } from '@/utils/hapticService';
@@ -75,7 +73,6 @@ export default function SettingsScreen() {
   } = useNotifications();
 
   const [showLanguagePicker, setShowLanguagePicker] = useState(false);
-  const [showColorPicker, setShowColorPicker] = useState(false);
   const [showCompassPicker, setShowCompassPicker] = useState(false);
   const [notifLoading, setNotifLoading] = useState(false);
 
@@ -238,15 +235,15 @@ export default function SettingsScreen() {
                   labelAr: 'فاتح',
                   labelEn: 'Light',
                   icon: Sun,
-                  bg: '#F7F4EE',
-                  fg: '#173B2D',
+                  bg: '#FDEFDF',
+                  fg: '#371C0D',
                 },
                 {
                   id: 'dark' as ThemeMode,
                   labelAr: 'داكن',
                   labelEn: 'Dark',
                   icon: Moon,
-                  bg: '#1B1F2E',
+                  bg: '#1A100C',
                   fg: '#FFFFFF',
                 },
               ] as const
@@ -275,18 +272,6 @@ export default function SettingsScreen() {
             })}
           </View>
 
-          <TouchableOpacity
-            onPress={() => setShowColorPicker(true)}
-            style={[styles.navRow, { borderTopColor: theme.border }]}
-          >
-            <View style={styles.navLeft}>
-              <Palette size={18} color="#8B6BC4" />
-              <Text style={[styles.navLabel, { color: theme.text }, androidTextFix]}>
-                {t('colorTheme') || 'الألوان والخلفيات'}
-              </Text>
-            </View>
-            <ChevronLeft size={18} color={theme.textSecondary} />
-          </TouchableOpacity>
 
           <TouchableOpacity
             onPress={() => setShowCompassPicker(true)}
@@ -306,7 +291,7 @@ export default function SettingsScreen() {
             style={[styles.navRow, { borderTopColor: theme.border }]}
           >
             <View style={styles.navLeft}>
-              <Globe size={18} color="#2D8B6F" />
+              <Globe size={18} color="#B4561F" />
               <View>
                 <Text style={[styles.navLabel, { color: theme.text }, androidTextFix]}>
                   {t('language') || 'اللغة'}
@@ -345,7 +330,7 @@ export default function SettingsScreen() {
 
           <View style={[styles.switchRow, { borderTopColor: theme.border }]}>
             <View style={styles.navLeft}>
-              <Volume2 size={18} color="#238A86" />
+              <Volume2 size={18} color="#C4603A" />
               <Text style={[styles.navLabel, { color: theme.text }, androidTextFix]}>
                 {t('sound') || 'صوت التسبيح'}
               </Text>
@@ -354,6 +339,8 @@ export default function SettingsScreen() {
               value={settings.soundEnabled}
               onValueChange={(v) => updateSettings({ soundEnabled: v })}
               trackColor={{ false: theme.border, true: accent }}
+              thumbColor="#FFFFFF"
+              {...({ activeThumbColor: '#FFFFFF' } as object)}
             />
           </View>
 
@@ -371,6 +358,8 @@ export default function SettingsScreen() {
                 if (v) hapticService.trigger('tap');
               }}
               trackColor={{ false: theme.border, true: accent }}
+              thumbColor="#FFFFFF"
+              {...({ activeThumbColor: '#FFFFFF' } as object)}
             />
           </View>
 
@@ -452,6 +441,8 @@ export default function SettingsScreen() {
                   onValueChange={() => void handleToggleNotifs()}
                   disabled={notifLoading}
                   trackColor={{ false: theme.border, true: accent }}
+                  thumbColor="#FFFFFF"
+                  {...({ activeThumbColor: '#FFFFFF' } as object)}
                 />
               </View>
 
@@ -468,6 +459,8 @@ export default function SettingsScreen() {
                       value={settings.morningReminderEnabled}
                       onValueChange={(v) => void toggleMorningReminder(v)}
                       trackColor={{ false: theme.border, true: accent }}
+                      thumbColor="#FFFFFF"
+                      {...({ activeThumbColor: '#FFFFFF' } as object)}
                     />
                   </View>
 
@@ -482,6 +475,8 @@ export default function SettingsScreen() {
                       value={settings.eveningReminderEnabled}
                       onValueChange={(v) => void toggleEveningReminder(v)}
                       trackColor={{ false: theme.border, true: accent }}
+                      thumbColor="#FFFFFF"
+                      {...({ activeThumbColor: '#FFFFFF' } as object)}
                     />
                   </View>
 
@@ -562,7 +557,7 @@ export default function SettingsScreen() {
             style={[styles.navRow, { borderTopColor: theme.border }]}
           >
             <View style={styles.navLeft}>
-              <Shield size={18} color="#2D8B6F" />
+              <Shield size={18} color="#B4561F" />
               <Text style={[styles.navLabel, { color: theme.text }]}>{t('privacy') || 'سياسة الخصوصية'}</Text>
             </View>
             <ChevronLeft size={18} color={theme.textSecondary} />
@@ -593,20 +588,6 @@ export default function SettingsScreen() {
       </ScrollView>
 
       <LanguagePicker visible={showLanguagePicker} onClose={() => setShowLanguagePicker(false)} />
-      <ColorThemePicker
-        visible={showColorPicker}
-        onClose={() => setShowColorPicker(false)}
-        currentTheme={(settings.colorTheme as ColorThemeKey) || 'gold'}
-        onSelectTheme={(k) => updateSettings({ colorTheme: k })}
-        currentBackground={settings.backgroundTheme}
-        customBackgroundImage={settings.customBackgroundImage}
-        onSelectBackground={(bg: BackgroundThemeKey, uri?: string | null) =>
-          updateSettings({
-            backgroundTheme: bg,
-            customBackgroundImage: bg === 'custom' ? uri ?? null : null,
-          })
-        }
-      />
       <CompassStylePicker visible={showCompassPicker} onClose={() => setShowCompassPicker(false)} />
 
     </ThemedBackground>

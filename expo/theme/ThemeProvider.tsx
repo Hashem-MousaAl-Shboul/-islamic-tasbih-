@@ -52,27 +52,8 @@ export interface ThemeTokens {
   backgroundTheme: BackgroundThemeInfo;
 }
 
-function computePrimaryFromTheme(colorTheme?: ColorThemeKey, fallback?: string) {
-  switch (colorTheme) {
-    case 'blue':
-      return Colors.accent.blue.start;
-    case 'green':
-      return Colors.accent.green.start;
-    case 'purple':
-      return Colors.accent.purple.start;
-    case 'gold':
-      return Colors.accent.gold.start;
-    case 'teal':
-      return Colors.accent.teal.start;
-    case 'rose':
-      return Colors.accent.rose.start;
-    default:
-      return fallback ?? Colors.primary;
-  }
-}
-
 const BACKGROUND_THEMES: Record<BackgroundThemeKey, { type: 'solid' | 'gradient'; colors: [string, string]; overlay: string; contentTint: 'light' | 'dark' }> = {
-  default: { type: 'solid', colors: ['#F7F4EE', '#F7F4EE'], overlay: 'rgba(255,255,255,0)', contentTint: 'dark' },
+  default: { type: 'solid', colors: ['#FDEFDF', '#FDEFDF'], overlay: 'rgba(255,255,255,0)', contentTint: 'dark' },
   gold: { type: 'gradient', colors: ['#FFF9E6', '#F5E6C8'], overlay: 'rgba(255,255,255,0.15)', contentTint: 'dark' },
   blue: { type: 'gradient', colors: ['#EEF5FF', '#D6E8FA'], overlay: 'rgba(255,255,255,0.15)', contentTint: 'dark' },
   green: { type: 'gradient', colors: ['#E8F6F0', '#D0E9DD'], overlay: 'rgba(255,255,255,0.15)', contentTint: 'dark' },
@@ -81,8 +62,8 @@ const BACKGROUND_THEMES: Record<BackgroundThemeKey, { type: 'solid' | 'gradient'
   rose: { type: 'gradient', colors: ['#FFF0F2', '#FADBE2'], overlay: 'rgba(255,255,255,0.15)', contentTint: 'dark' },
   warm: { type: 'gradient', colors: ['#FFF4E6', '#FBE3D0'], overlay: 'rgba(255,255,255,0.15)', contentTint: 'dark' },
   cool: { type: 'gradient', colors: ['#E8F4FF', '#D3E9F7'], overlay: 'rgba(255,255,255,0.15)', contentTint: 'dark' },
-  dark: { type: 'gradient', colors: ['#16213E', '#0F172A'], overlay: 'rgba(0,0,0,0.15)', contentTint: 'light' },
-  custom: { type: 'solid', colors: ['#F7F4EE', '#F7F4EE'], overlay: 'rgba(0,0,0,0.35)', contentTint: 'dark' },
+  dark: { type: 'gradient', colors: ['#24160F', '#140C08'], overlay: 'rgba(0,0,0,0.15)', contentTint: 'light' },
+  custom: { type: 'solid', colors: ['#FDEFDF', '#FDEFDF'], overlay: 'rgba(0,0,0,0.35)', contentTint: 'dark' },
 };
 
 export function computeBackgroundTheme(
@@ -121,11 +102,8 @@ export const [ThemeProvider, useTheme] = createContextHook<ThemeTokens>(() => {
     customBackgroundImage: null,
     fontSize: 'medium',
   };
-  const primary = computePrimaryFromTheme(settings.colorTheme as ColorThemeKey | undefined, Colors.primary);
-  const backgroundTheme = useMemo(() => computeBackgroundTheme(
-    (settings.backgroundTheme as BackgroundThemeKey) ?? 'default',
-    settings.customBackgroundImage ?? null
-  ), [settings.backgroundTheme, settings.customBackgroundImage]);
+  // لون موحّد لكل التطبيق مأخوذ من شاشة التسبيح
+  const backgroundTheme = useMemo(() => computeBackgroundTheme('default', null), []);
 
   const fontSize = settings.fontSize || 'medium';
   let scale: TypographyScale = 'md';
@@ -142,7 +120,8 @@ export const [ThemeProvider, useTheme] = createContextHook<ThemeTokens>(() => {
     const isGolden = activeMode === 'golden';
     const dark = activeMode === 'dark';
     const isDarkLike = dark || isGolden;
-    const accent = Colors.accent[settings?.colorTheme ?? 'gold'] ?? Colors.accent.gold;
+    const primary = dark ? '#F09A66' : Colors.primary;
+    const accent = { start: primary, end: dark ? '#C4603A' : Colors.primaryDark };
 
     return {
       mode: activeMode,
@@ -150,8 +129,8 @@ export const [ThemeProvider, useTheme] = createContextHook<ThemeTokens>(() => {
       isGolden,
       primary: isGolden ? Colors.golden.textSecondary : primary,
       primaryDark: isGolden ? '#120F08' : Colors.primaryDark,
-      primaryLight: isGolden ? '#2A2210' : dark ? 'rgba(212, 168, 83, 0.16)' : Colors.primaryLight,
-      secondary: Colors.secondary,
+      primaryLight: isGolden ? '#2A2210' : dark ? 'rgba(217, 135, 77, 0.16)' : Colors.primaryLight,
+      secondary: isGolden ? Colors.secondary : dark ? '#F09A66' : '#C4603A',
       accent: isGolden ? Colors.accent.gold : accent,
       background: isGolden
         ? Colors.golden.background
@@ -171,7 +150,7 @@ export const [ThemeProvider, useTheme] = createContextHook<ThemeTokens>(() => {
       cardElevated: isGolden
         ? Colors.golden.cardElevated
         : dark
-          ? '#2B3144'
+          ? '#33221A'
           : '#F2EEE5',
       text: isGolden
         ? Colors.golden.text
@@ -194,11 +173,11 @@ export const [ThemeProvider, useTheme] = createContextHook<ThemeTokens>(() => {
           ? Colors.dark.tabBar
           : Colors.light.tabBar,
       progressTrack: isGolden
-        ? 'rgba(212, 168, 83, 0.22)'
+        ? 'rgba(217, 135, 77, 0.22)'
         : dark
-          ? '#2D3449'
-          : '#DCEBE4',
-      buttonBg: isGolden ? Colors.secondary : Colors.primary,
+          ? '#3D2A1F'
+          : '#F9E0CB',
+      buttonBg: isGolden ? Colors.secondary : dark ? '#C4603A' : Colors.primary,
       buttonText: isGolden ? '#141006' : '#FFFFFF',
       shadows: {
         cardShadow: Platform.select<ColorValue>({
@@ -210,7 +189,7 @@ export const [ThemeProvider, useTheme] = createContextHook<ThemeTokens>(() => {
       typography: computeTypography(scale),
       backgroundTheme,
     };
-  }, [settings?.theme, settings?.colorTheme, primary, scale, backgroundTheme]);
+  }, [settings?.theme, scale, backgroundTheme]);
 
   return tokens;
 });

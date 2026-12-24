@@ -5,7 +5,7 @@ import { Trash2, RotateCcw } from 'lucide-react-native';
 import { TasbihItem } from '@/hooks/useTasbihStore';
 import { androidTextFix } from '@/utils/androidOptimizations';
 
-const DEEP_GREEN = '#1B4332';
+const DEEP_GREEN = '#A9481C';
 const CARD_WHITE = '#FFFFFF';
 
 interface TasbihCardProps {
@@ -40,7 +40,7 @@ const TasbihCard = memo<TasbihCardProps>(({
     if (isSelected) {
       return [item.color, item.color + 'CC'] as const;
     }
-    return [CARD_WHITE, '#F7F4EE'] as const;
+    return [CARD_WHITE, '#FDEFDF'] as const;
   }, [isSelected, item.color]);
 
   const textColor = useMemo(() => isSelected ? '#FFFFFF' : DEEP_GREEN, [isSelected]);
@@ -96,9 +96,9 @@ const TasbihCard = memo<TasbihCardProps>(({
                 {item.count}/{item.targetCount}
               </Text>
               {item.isCompleted ? (
-                <View style={[styles.completedDot, { backgroundColor: isSelected ? '#FFFFFF' : '#2D8B6F' }]} />
+                <View style={[styles.completedDot, { backgroundColor: isSelected ? '#FFFFFF' : '#B4561F' }]} />
               ) : (
-                <Text style={[styles.percentageText, { color: isSelected ? 'rgba(255,255,255,0.7)' : '#8A9B91' }, androidTextFix]}>
+                <Text style={[styles.percentageText, { color: isSelected ? 'rgba(255,255,255,0.7)' : '#9A7462' }, androidTextFix]}>
                   {progressPercentage}%
                 </Text>
               )}
@@ -146,7 +146,7 @@ const TasbihCard = memo<TasbihCardProps>(({
           activeOpacity={0.6}
         >
           <View style={styles.restoreButtonInner}>
-            <RotateCcw size={12} color="#2D8B6F" />
+            <RotateCcw size={12} color="#B4561F" />
           </View>
         </TouchableOpacity>
       )}
@@ -220,7 +220,7 @@ const styles = StyleSheet.create({
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     borderWidth: 1.5,
-    borderColor: '#2D8B6F',
+    borderColor: '#B4561F',
   },
   arabicText: {
     fontSize: 11,

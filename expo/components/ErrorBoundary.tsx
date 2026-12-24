@@ -1,10 +1,10 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 
-const DEEP_GREEN = '#1B4332';
-const GOLD = '#D4A853';
-const IVORY = '#F7F4EE';
-const TEXT_MUTED = '#8A9B91';
+const DEEP_GREEN = '#A9481C';
+const GOLD = '#D9874D';
+const IVORY = '#FDEFDF';
+const TEXT_MUTED = '#9A7462';
 
 interface ErrorBoundaryState { hasError: boolean; errorMessage: string | null }
 

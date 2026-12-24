@@ -55,7 +55,7 @@ export const TasbihFocusAudioBar = memo(function TasbihFocusAudioBar({
   const surfaceBg = theme.isGolden
     ? 'rgba(26, 22, 12, 0.9)'
     : theme.isDarkLike
-      ? 'rgba(35, 40, 56, 0.9)'
+      ? 'rgba(39, 25, 18, 0.9)'
       : 'rgba(255, 253, 249, 0.92)';
 
   const volumePct = Math.round(loopState.volume * 100);

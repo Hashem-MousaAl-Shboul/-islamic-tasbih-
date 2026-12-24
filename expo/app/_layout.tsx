@@ -51,7 +51,7 @@ function RootLayoutNav() {
   const statusStyle = tokens.mode === "dark" ? "light" : "dark";
   const headerBg = tokens.background;
   // لون العميل المخصص
-  const headerTint = tokens.mode === "dark" ? "#FFFFFF" : "#1B4332";
+  const headerTint = tokens.text;
 
   return (
     <>

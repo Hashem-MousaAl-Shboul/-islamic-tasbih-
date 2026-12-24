@@ -33,8 +33,8 @@ const FEATURES = [
     icon: Fingerprint,
     title: 'عداد التسبيح',
     description: 'عدّاد إلكتروني ذكي لتتبع أذكارك وتسبيحاتك بسهولة',
-    accent: '#D4A853',
-    accentBg: 'rgba(212, 168, 83, 0.25)',
+    accent: '#D9874D',
+    accentBg: 'rgba(217, 135, 77, 0.25)',
   },
   {
     icon: BookOpen,
@@ -47,8 +47,8 @@ const FEATURES = [
     icon: TrendingUp,
     title: 'الإحصائيات',
     description: 'تتبع تقدمك اليومي والأسبوعي في الأذكار والتسبيح',
-    accent: '#34D399',
-    accentBg: 'rgba(52, 211, 153, 0.25)',
+    accent: '#F09A66',
+    accentBg: 'rgba(240, 154, 102, 0.25)',
   },
   {
     icon: SlidersHorizontal,
@@ -175,7 +175,7 @@ export default function WelcomeScreen() {
 
   return (
     <LinearGradient
-      colors={['#0f3d2e', '#1a6b4a', '#1a8a6a', '#155e4a']}
+      colors={['#4A2010', '#7A3414', '#A9481C', '#5A2A14']}
       locations={[0, 0.3, 0.65, 1]}
       style={styles.background}
       testID="welcome-background"
@@ -261,7 +261,7 @@ export default function WelcomeScreen() {
             <Pressable
               style={styles.button}
               onPress={handleContinue}
-              android_ripple={androidRipple('rgba(212,168,83,0.25)')}
+              android_ripple={androidRipple('rgba(217,135,77,0.25)')}
               testID="welcome-continue-btn"
               accessibilityRole="button"
             >
@@ -295,12 +295,12 @@ const styles = StyleSheet.create({
     width: 68,
     height: 68,
     borderRadius: 34,
-    backgroundColor: 'rgba(212, 168, 83, 0.4)',
+    backgroundColor: 'rgba(217, 135, 77, 0.4)',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 20,
     borderWidth: 1,
-    borderColor: 'rgba(212, 168, 83, 0.25)',
+    borderColor: 'rgba(217, 135, 77, 0.25)',
   },
   titleContainer: {
     alignItems: 'center',
@@ -323,7 +323,7 @@ const styles = StyleSheet.create({
   divider: {
     width: 40,
     height: 2,
-    backgroundColor: 'rgba(212, 168, 83, 0.5)',
+    backgroundColor: 'rgba(217, 135, 77, 0.5)',
     alignSelf: 'center',
     marginVertical: 24,
     borderRadius: 1,
@@ -381,14 +381,14 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
   },
   button: {
-    backgroundColor: 'rgba(10, 26, 20, 0.7)',
+    backgroundColor: 'rgba(26, 16, 12, 0.7)',
     paddingVertical: 17,
     paddingHorizontal: 36,
     borderRadius: 28,
     minWidth: width * 0.72,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(212, 168, 83, 0.2)',
+    borderColor: 'rgba(217, 135, 77, 0.2)',
     overflow: 'hidden' as const,
     elevation: 6,
   },

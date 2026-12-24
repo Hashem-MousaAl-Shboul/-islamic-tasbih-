@@ -5,6 +5,7 @@ import { useFonts } from 'expo-font';
 import { Amiri_700Bold } from '@expo-google-fonts/amiri/700Bold';
 import { Montserrat_500Medium } from '@expo-google-fonts/montserrat/500Medium';
 import { Montserrat_700Bold } from '@expo-google-fonts/montserrat/700Bold';
+import { useTheme } from '@/theme/ThemeProvider';
 import type { TasbihItem } from '@/hooks/useTasbihStore';
 
 interface TasbihSceneCanvasProps {
@@ -28,8 +29,19 @@ function getCategoryLabel(dhikr: TasbihItem): string {
   return 'DHIKR';
 }
 
-const INK = '#371C0D';
-const RUST = '#A9481C';
+const DAY = {
+  ink: '#371C0D', rust: '#A9481C', sub: '#6B3D26', pillText: '#5C4033',
+  sky: ['#FDEFDF', '#FBD9B5', '#F3B682', '#E69A61'], ground: ['#D9874D', '#A95A27'], hill: '#DF8F55',
+  chip: 'rgba(255, 249, 240, 0.75)', chipBorder: '#D5B7A2', ringBg: '#FBF0E2', ringBorder: '#7A3414', track: '#E4D2C0',
+  back: '#6E4930', face: '#FBE3CB', ball: ['#8A817C', '#2E2826', '#0E0B0A'],
+};
+// ليل الصحراء: السماء العليا بلون خلفية بقية الشاشات
+const NIGHT: typeof DAY = {
+  ink: '#FBEBD9', rust: '#F09A66', sub: '#D5B7A2', pillText: '#EBD3C0',
+  sky: ['#1A100C', '#24150E', '#3D2215', '#5A3019'], ground: ['#4A2814', '#24130A'], hill: '#4F2A17',
+  chip: 'rgba(39, 25, 18, 0.82)', chipBorder: '#6B4433', ringBg: '#271912', ringBorder: '#C4603A', track: '#4A3024',
+  back: '#B08568', face: '#371C0D', ball: ['#E8D5C4', '#A89080', '#5E4A3E'],
+};
 
 /** كومة كرات الذنوب بإحداثيات التصميم (720×1242)، من الأسفل إلى الأعلى. */
 const BALLS = [17, 16, 15, 15, 14, 13, 12, 11, 8].flatMap((n, row) =>
@@ -50,6 +62,8 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
   onIncrement,
   onOpenPicker,
 }: TasbihSceneCanvasProps) {
+  const dark = useTheme().isDarkLike;
+  const c = dark ? NIGHT : DAY;
   const [fontsLoaded] = useFonts({ Amiri_700Bold, Montserrat_500Medium, Montserrat_700Bold });
   const [size, setSize] = useState({ w: 0, h: 0 });
 
@@ -120,20 +134,20 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
   const tuft = 15 * Math.max(s, 0.3);
 
   return (
-    <View style={styles.fill} onLayout={onLayout} testID="tasbih-scene">
+    <View style={[styles.fill, { backgroundColor: c.sky[2] }]} onLayout={onLayout} testID="tasbih-scene">
       {w > 0 && (
         <>
           <Svg width={w} height={h} style={StyleSheet.absoluteFill}>
             <Defs>
               <LinearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor="#FDEFDF" />
-                <Stop offset="0.3" stopColor="#FBD9B5" />
-                <Stop offset="0.65" stopColor="#F3B682" />
-                <Stop offset="1" stopColor="#E69A61" />
+                <Stop offset="0" stopColor={c.sky[0]} />
+                <Stop offset="0.3" stopColor={c.sky[1]} />
+                <Stop offset="0.65" stopColor={c.sky[2]} />
+                <Stop offset="1" stopColor={c.sky[3]} />
               </LinearGradient>
               <LinearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor="#D9874D" />
-                <Stop offset="1" stopColor="#A95A27" />
+                <Stop offset="0" stopColor={c.ground[0]} />
+                <Stop offset="1" stopColor={c.ground[1]} />
               </LinearGradient>
               <RadialGradient id="glow" cx="50%" cy="50%" r="50%">
                 <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.75" />
@@ -149,7 +163,7 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
             />
             <Path
               d={`M0,${horizon - 45 * s} Q${w * 0.18},${horizon - 38 * s} ${w * 0.4},${horizon - 18 * s} T${w * 0.78},${horizon - 70 * s} Q${w * 0.9},${horizon - 58 * s} ${w},${horizon - 45 * s} L${w},${horizon} L0,${horizon} Z`}
-              fill="#DF8F55"
+              fill={c.hill}
               opacity={0.85}
             />
             <Rect y={horizon} width={w} height={Math.max(0, h - horizon)} fill="url(#ground)" />
@@ -164,9 +178,9 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
           <Svg width={720 * s} height={1215 * s} viewBox="0 0 720 1215" style={{ position: 'absolute', left: ox, top: oy }}>
             <Defs>
               <RadialGradient id="ball" cx="35%" cy="30%" r="70%">
-                <Stop offset="0" stopColor="#8A817C" />
-                <Stop offset="0.35" stopColor="#2E2826" />
-                <Stop offset="1" stopColor="#0E0B0A" />
+                <Stop offset="0" stopColor={c.ball[0]} />
+                <Stop offset="0.35" stopColor={c.ball[1]} />
+                <Stop offset="1" stopColor={c.ball[2]} />
               </RadialGradient>
               <LinearGradient id="bowl" x1="0" y1="0" x2="0" y2="1">
                 <Stop offset="0" stopColor="#9C7258" />
@@ -178,24 +192,24 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
 
             <Ellipse cx={345} cy={1104} rx={130} ry={11} fill="#6B3312" opacity={0.3} />
             {/* الساق الخلفية والذراع الخلفية */}
-            <Path d={`M330,${975 - lift} L368,1038 L310,1099`} stroke="#6E4930" strokeWidth={15} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-            <Path d={`M392,${956 - lift} L432,${985 - lift} L478,${942 - lift}`} stroke="#6E4930" strokeWidth={13} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            <Path d={`M330,${975 - lift} L368,1038 L310,1099`} stroke={c.back} strokeWidth={15} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            <Path d={`M392,${956 - lift} L432,${985 - lift} L478,${942 - lift}`} stroke={c.back} strokeWidth={13} fill="none" strokeLinecap="round" strokeLinejoin="round" />
             <G transform={`translate(0 ${-lift})`}>
               {balls}
               <Path d="M217,890 Q360,912 503,890 C497,925 440,947 360,947 C280,947 223,925 217,890 Z" fill="url(#bowl)" stroke="#3D2314" strokeWidth={2} />
               <Path d="M217,890 Q360,912 503,890" stroke="#E2B58E" strokeWidth={3.5} fill="none" />
-              <Path d="M354,945 L400,955 L476,940" stroke={INK} strokeWidth={14} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-              <Circle cx={510} cy={947} r={27} fill={INK} />
+              <Path d="M354,945 L400,955 L476,940" stroke={c.ink} strokeWidth={14} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+              <Circle cx={510} cy={947} r={27} fill={c.ink} />
               <Path
                 d={progress >= 1 ? 'M511,936 q7,-7 14,-2 M516,954 q9,9 18,-3' : 'M513,938 L527,930 M517,961 q7,-9 16,-3'}
-                stroke="#FBE3CB"
+                stroke={c.face}
                 strokeWidth={3}
                 fill="none"
                 strokeLinecap="round"
               />
-              <Circle cx={519} cy={944} r={2.8} fill="#FBE3CB" />
+              <Circle cx={519} cy={944} r={2.8} fill={c.face} />
             </G>
-            <Path d={`M355,${950 - lift} L331,${974 - lift} L388,1029 L352,1099`} stroke={INK} strokeWidth={16} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            <Path d={`M355,${950 - lift} L331,${974 - lift} L388,1029 L352,1099`} stroke={c.ink} strokeWidth={16} fill="none" strokeLinecap="round" strokeLinejoin="round" />
           </Svg>
 
           {/* المسبحة */}
@@ -239,22 +253,22 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
           />
 
           <View style={[center(95, 175), { paddingHorizontal: 30 * s }]}>
-            <Text numberOfLines={2} adjustsFontSizeToFit style={[font('Amiri_700Bold'), styles.ink, { fontSize: 76 * s, lineHeight: 140 * s }]}>
+            <Text numberOfLines={2} adjustsFontSizeToFit style={[font('Amiri_700Bold'), { color: c.ink, textAlign: 'center', includeFontPadding: false }, { fontSize: 76 * s, lineHeight: 140 * s }]}>
               {activeDhikr.arabicText}
             </Text>
           </View>
 
           <View style={center(303, 90)}>
             {showTransliteration && (
-              <Text numberOfLines={1} adjustsFontSizeToFit style={[bold, styles.ink, { fontSize: 40 * s, paddingHorizontal: 24 * s }]}>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={[bold, { color: c.ink, textAlign: 'center', includeFontPadding: false }, { fontSize: 40 * s, paddingHorizontal: 24 * s }]}>
                 {activeDhikr.transliteration}
               </Text>
             )}
             {showTranslation && (
-              <Text numberOfLines={1} adjustsFontSizeToFit style={[medium, styles.sub, { fontSize: 20 * s, textAlign: 'center', paddingHorizontal: 30 * s }]}>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={[medium, { color: c.sub, includeFontPadding: false }, { fontSize: 20 * s, textAlign: 'center', paddingHorizontal: 30 * s }]}>
                 {activeDhikr.translation.split(/(Allah)/).map((part, i) =>
                   part === 'Allah' ? (
-                    <Text key={i} style={[bold, { color: RUST }]}>{part}</Text>
+                    <Text key={i} style={[bold, { color: c.rust }]}>{part}</Text>
                   ) : (
                     part
                   ),
@@ -264,10 +278,10 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
           </View>
 
           <View style={{ position: 'absolute', left: X(47), top: Y(568), width: 340 * s, alignItems: 'flex-start' }}>
-            <Text style={[bold, styles.ink, styles.start, { fontSize: 28 * s, lineHeight: 34 * s, width: 230 * s }]}>
+            <Text style={[bold, { color: c.ink, textAlign: 'center', includeFontPadding: false }, styles.start, { fontSize: 28 * s, lineHeight: 34 * s, width: 230 * s }]}>
               {count >= target ? (isArabic ? 'خفّ حملك' : 'Load lifted') : isArabic ? 'خفّف حملك' : 'Lighten your load'}
             </Text>
-            <Text style={[medium, styles.sub, styles.start, { fontSize: 17 * s, lineHeight: 24 * s, marginTop: 10 * s, width: 180 * s }]}>
+            <Text style={[medium, { color: c.sub, includeFontPadding: false }, styles.start, { fontSize: 17 * s, lineHeight: 24 * s, marginTop: 10 * s, width: 180 * s }]}>
               {isArabic
                 ? `كل ${isIstighfar ? 'استغفار' : 'ذكر'} يُسقط عنك ذنباً`
                 : `every ${isIstighfar ? 'istighfar' : 'dhikr'} knocks a sin away`}
@@ -275,16 +289,16 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
           </View>
 
           <Animated.View
-            style={[styles.ring, { left: X(512), top: Y(561), width: 124 * s, height: 124 * s, borderRadius: 62 * s, borderWidth: 2.5 * s, transform: [{ scale: pop }] }]}
+            style={[styles.ring, { backgroundColor: c.ringBg, borderColor: c.ringBorder, left: X(512), top: Y(561), width: 124 * s, height: 124 * s, borderRadius: 62 * s, borderWidth: 2.5 * s, transform: [{ scale: pop }] }]}
           >
             <Svg width={119 * s} height={119 * s} viewBox="0 0 119 119" style={StyleSheet.absoluteFill}>
-              <Circle cx={59.5} cy={59.5} r={49} stroke="#E4D2C0" strokeWidth={6} fill="none" />
+              <Circle cx={59.5} cy={59.5} r={49} stroke={c.track} strokeWidth={6} fill="none" />
               {progress > 0 && (
                 <Circle
                   cx={59.5}
                   cy={59.5}
                   r={49}
-                  stroke={RUST}
+                  stroke={c.rust}
                   strokeWidth={6}
                   fill="none"
                   strokeDasharray={`${2 * Math.PI * 49}`}
@@ -293,8 +307,8 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
                 />
               )}
             </Svg>
-            <Text style={[bold, styles.ink, { fontSize: 38 * s, lineHeight: 44 * s }]}>{count}</Text>
-            <Text style={[medium, styles.sub, { fontSize: 13 * s }]}>/ {target}</Text>
+            <Text style={[bold, { color: c.ink, textAlign: 'center', includeFontPadding: false }, { fontSize: 38 * s, lineHeight: 44 * s }]}>{count}</Text>
+            <Text style={[medium, { color: c.sub, includeFontPadding: false }, { fontSize: 13 * s }]}>/ {target}</Text>
           </Animated.View>
 
           <View style={center(899 - lift, 34)}>
@@ -323,14 +337,14 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
               hitSlop={8}
               accessibilityRole="button"
               accessibilityLabel={isArabic ? 'اختر الذكر' : 'Select dhikr'}
-              style={[styles.pill, { height: 44 * s, borderRadius: 22 * s, paddingHorizontal: 22 * s, maxWidth: 440 * s }]}
+              style={[styles.pill, { backgroundColor: c.chip, borderColor: c.chipBorder, height: 44 * s, borderRadius: 22 * s, paddingHorizontal: 22 * s, maxWidth: 440 * s }]}
             >
-              <Text numberOfLines={1} style={[bold, styles.pillText, { fontSize: 18 * s, letterSpacing: isArabic ? 0 : 3.5 * s }]}>
+              <Text numberOfLines={1} style={[bold, { color: c.pillText, flexShrink: 1 }, { fontSize: 18 * s, letterSpacing: isArabic ? 0 : 3.5 * s }]}>
                 {title}
               </Text>
-              <Text style={[bold, styles.pillText, { fontSize: 18 * s, letterSpacing: 3 * s, flexShrink: 0 }]}>
+              <Text style={[bold, { color: c.pillText, flexShrink: 1 }, { fontSize: 18 * s, letterSpacing: 3 * s, flexShrink: 0 }]}>
                 {' · '}
-                <Text style={{ color: RUST }}>{count}</Text> / {target}
+                <Text style={{ color: c.rust }}>{count}</Text> / {target}
               </Text>
             </Pressable>
           </View>
@@ -349,9 +363,6 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: '#D5B7A2',
   },
-  pillText: { color: '#5C4033', flexShrink: 1 },
-  ink: { color: INK, textAlign: 'center', includeFontPadding: false },
-  sub: { color: '#6B3D26', includeFontPadding: false },
   start: { textAlign: 'left' },
   ring: {
     position: 'absolute',

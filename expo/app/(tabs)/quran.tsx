@@ -505,7 +505,7 @@ export default function QuranScreen() {
               },
             ]}
           >
-            <Headphones size={16} color={theme.isGolden ? '#FFD166' : '#FFFFFF'} />
+            <Headphones size={16} color={theme.primary} />
           </TouchableOpacity>
         }
       />

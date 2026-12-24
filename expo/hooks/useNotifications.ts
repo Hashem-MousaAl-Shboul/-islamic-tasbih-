@@ -7,7 +7,7 @@ import { useLanguageStore } from './useLanguageStore';
 import { syncRemoteReminders } from '@/utils/remoteReminders';
 
 const NOTIF_TAG = '[Notifications]';
-const ACCENT_COLOR = '#D4A853';
+const ACCENT_COLOR = '#D9874D';
 
 const MORNING_REMINDER_ID = 'morning-adhkar-reminder';
 const EVENING_REMINDER_ID = 'evening-adhkar-reminder';
@@ -46,7 +46,7 @@ async function ensureAndroidChannel(): Promise<void> {
         name: 'Adhkar Reminders',
         importance: mod.Notifications.AndroidImportance.HIGH,
         vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#D4A853',
+        lightColor: '#D9874D',
       });
       console.log(NOTIF_TAG, 'Android notification channel created');
     }

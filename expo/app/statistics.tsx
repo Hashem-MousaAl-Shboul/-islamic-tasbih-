@@ -151,7 +151,7 @@ export default function StatisticsScreen() {
         ).toFixed(1)} L ${coords[0]!.x.toFixed(1)} ${(padTop + innerH).toFixed(1)} Z`
       : '';
 
-  const accent = theme.isGolden ? '#F5C451' : theme.isDarkLike ? '#D4A853' : '#2D8B6F';
+  const accent = theme.isGolden ? '#F5C451' : theme.isDarkLike ? '#D9874D' : '#B4561F';
 
   return (
     <ThemedBackground testID="statistics-screen">
@@ -297,7 +297,7 @@ export default function StatisticsScreen() {
                   y1={gy}
                   x2={chartWidth - padX}
                   y2={gy}
-                  stroke={theme.isDarkLike ? 'rgba(255,255,255,0.08)' : 'rgba(27,67,50,0.08)'}
+                  stroke={theme.isDarkLike ? 'rgba(255,255,255,0.08)' : 'rgba(169,72,28,0.08)'}
                   strokeDasharray="4,4"
                 />
               );

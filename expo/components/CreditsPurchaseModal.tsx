@@ -55,9 +55,9 @@ export function CreditsPurchaseModal({ visible, onClose }: CreditsPurchaseModalP
   }, [restorePurchases]);
 
   const isDark = theme.mode === 'dark';
-  const bgColor = isDark ? '#0F1628' : '#FFFFFF';
-  const cardBg = isDark ? '#1A2340' : '#F0F4F8';
-  const accentGreen = '#10B981';
+  const bgColor = isDark ? '#1A100C' : '#FFFFFF';
+  const cardBg = isDark ? '#271912' : '#F0F4F8';
+  const accentGreen = '#C97A1E';
 
   return (
     <Modal

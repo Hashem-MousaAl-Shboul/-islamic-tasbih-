@@ -216,11 +216,11 @@ const AdhkarRowCard = memo(function AdhkarRowCard({
             <View
               style={[
                 styles.fill,
-                { width: `${pct}%`, backgroundColor: completed ? '#10B981' : accent },
+                { width: `${pct}%`, backgroundColor: completed ? '#C97A1E' : accent },
               ]}
             />
           </View>
-          <Text style={[styles.countLabel, { color: completed ? '#10B981' : theme.text }]}>
+          <Text style={[styles.countLabel, { color: completed ? '#C97A1E' : theme.text }]}>
             {count} / {target}
           </Text>
         </View>
@@ -251,7 +251,7 @@ const AdhkarRowCard = memo(function AdhkarRowCard({
           <View
             style={[
               styles.tapPill,
-              { backgroundColor: completed ? '#10B981' : theme.buttonBg },
+              { backgroundColor: completed ? '#C97A1E' : theme.buttonBg },
             ]}
           >
             <Text

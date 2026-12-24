@@ -76,7 +76,7 @@ export function AuthShell({
     <LinearGradient
       colors={
         theme.mode === "dark"
-          ? [theme.background, theme.surface, "#0D1B2A"]
+          ? [theme.background, theme.surface, "#140C08"]
           : [theme.background, theme.surface, "#E8DCD1"]
       }
       style={styles.root}

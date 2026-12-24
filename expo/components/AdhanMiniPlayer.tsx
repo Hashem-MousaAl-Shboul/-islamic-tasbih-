@@ -57,7 +57,7 @@ export const AdhanMiniPlayer = memo(function AdhanMiniPlayer({
           backgroundColor: theme.isGolden
             ? 'rgba(26, 22, 12, 0.96)'
             : theme.isDarkLike
-              ? 'rgba(23, 28, 41, 0.96)'
+              ? 'rgba(33, 21, 16, 0.96)'
               : 'rgba(255, 253, 249, 0.96)',
           borderColor: theme.isGolden ? accentColor : theme.border,
         },
@@ -80,7 +80,7 @@ export const AdhanMiniPlayer = memo(function AdhanMiniPlayer({
               styles.iconBox,
               {
                 backgroundColor: theme.isDarkLike
-                  ? 'rgba(212, 168, 83, 0.16)'
+                  ? 'rgba(217, 135, 77, 0.16)'
                   : 'rgba(27, 67, 50, 0.1)',
               },
             ]}

@@ -112,7 +112,7 @@ export default function SignIn() {
                 {
                   marginTop: 24,
                   paddingVertical: 16,
-                  boxShadow: "0px 4px 10px rgba(212, 168, 83, 0.3)",
+                  boxShadow: "0px 4px 10px rgba(217, 135, 77, 0.3)",
                 },
                 (pressed || busy || isLoading) && authStyles.googleButtonPressed,
               ]}

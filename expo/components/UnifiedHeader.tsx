@@ -7,7 +7,6 @@ import {
   StyleProp,
   ViewStyle,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronRight } from 'lucide-react-native';
 import { Colors } from '@/constants/colors';
@@ -39,32 +38,20 @@ export const UnifiedHeader = memo(function UnifiedHeader({
   const isGolden = theme.mode === 'golden';
   const useDarkPalette = darkSurface || theme.mode === 'dark';
 
-  const gradientColors: [string, string] = isGolden
-    ? ['#1A1509', '#0B0A07']
-    : useDarkPalette
-      ? ['#151A28', '#1F263A']
-      : [Colors.primary, Colors.primaryDark];
-
-  const textColor = isGolden ? Colors.golden.text : '#FFFFFF';
-  const subtitleColor = isGolden
-    ? 'rgba(245, 196, 81, 0.85)'
-    : 'rgba(255, 255, 255, 0.78)';
-  const borderColor = isGolden
-    ? 'rgba(212, 168, 83, 0.35)'
-    : useDarkPalette
-      ? 'rgba(255, 255, 255, 0.08)'
-      : 'rgba(255, 255, 255, 0.14)';
+  // لون واحد هو لون سماء شاشة التسبيح (أو ليلها في الداكن)
+  const headerColor = isGolden ? '#0B0A07' : useDarkPalette ? '#1A100C' : '#FDEFDF';
+  const textColor = isGolden ? Colors.golden.text : useDarkPalette ? '#FBEBD9' : '#371C0D';
+  const subtitleColor = useDarkPalette || isGolden ? 'rgba(251, 235, 217, 0.75)' : '#6B3D26';
+  const borderColor = useDarkPalette || isGolden ? 'rgba(251, 235, 217, 0.1)' : 'rgba(55, 28, 13, 0.1)';
 
   return (
-    <LinearGradient
-      colors={gradientColors}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
+    <View
       style={[
         styles.headerContainer,
         {
           paddingTop: insets.top + 8,
           borderBottomColor: borderColor,
+          backgroundColor: headerColor,
         },
         style,
       ]}
@@ -78,17 +65,13 @@ export const UnifiedHeader = memo(function UnifiedHeader({
               style={[
                 styles.backBtn,
                 {
-                  backgroundColor: isGolden
-                    ? 'rgba(212, 168, 83, 0.14)'
-                    : 'rgba(255, 255, 255, 0.12)',
-                  borderColor: isGolden
-                    ? 'rgba(212, 168, 83, 0.4)'
-                    : 'rgba(255, 255, 255, 0.16)',
+                  backgroundColor: theme.primaryLight,
+                  borderColor: theme.border,
                 },
               ]}
               hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             >
-              <ChevronRight size={20} color={isGolden ? Colors.secondary : '#FFFFFF'} />
+              <ChevronRight size={20} color={textColor} />
             </TouchableOpacity>
           ) : (
             leftAction ?? null
@@ -116,7 +99,7 @@ export const UnifiedHeader = memo(function UnifiedHeader({
           {rightAction ?? null}
         </View>
       </View>
-    </LinearGradient>
+    </View>
   );
 });
 

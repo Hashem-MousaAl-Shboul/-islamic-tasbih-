@@ -223,7 +223,7 @@ export default function QuranReaderScreen() {
             onPress={() => setShowReciterModal(true)}
             style={styles.headerReciterBtn}
           >
-            <Headphones size={18} color={theme.isGolden ? '#FFD166' : '#FFFFFF'} />
+            <Headphones size={18} color={theme.primary} />
           </TouchableOpacity>
         }
       />
@@ -463,7 +463,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.14)',
+    backgroundColor: 'rgba(217,135,77,0.18)',
     alignItems: 'center',
     justifyContent: 'center',
   },

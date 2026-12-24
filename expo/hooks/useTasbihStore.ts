@@ -115,7 +115,7 @@ const DEFAULT_TASBIH_ITEMS: TasbihItem[] = [
     translation: 'Glory be to Allah',
     count: 0,
     targetCount: 33,
-    color: '#10B981',
+    color: '#C97A1E',
     category: 'traditional',
     isCompleted: false,
     totalCompletions: 0,

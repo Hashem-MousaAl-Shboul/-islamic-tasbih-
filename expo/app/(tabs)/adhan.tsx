@@ -114,7 +114,6 @@ export default function AdhanScreen() {
   const { currentLanguage } = useLanguageStore();
   const isArabic = currentLanguage === 'ar' || currentLanguage === 'ur';
   const theme = useTheme();
-  const isGolden = theme.isGolden;
   const isDark = theme.isDarkLike;
 
   const {
@@ -266,23 +265,23 @@ export default function AdhanScreen() {
             style={[
               styles.headerCircle,
               {
-                backgroundColor: isAdhanPlaying ? accent : 'rgba(255,255,255,0.14)',
+                backgroundColor: isAdhanPlaying ? theme.primaryLight : theme.cardElevated,
               },
             ]}
           >
             {isAdhanPlaying ? (
               <Square size={15} color={accentInk} fill={accentInk} />
             ) : (
-              <Volume2 size={17} color={isGolden ? '#FFD166' : '#FFFFFF'} />
+              <Volume2 size={17} color={theme.primary} />
             )}
           </TouchableOpacity>
         }
         rightAction={
           <TouchableOpacity
             onPress={refreshTimings}
-            style={[styles.headerCircle, { backgroundColor: 'rgba(255,255,255,0.14)' }]}
+            style={[styles.headerCircle, { backgroundColor: theme.cardElevated }]}
           >
-            <RefreshCw size={17} color={isGolden ? '#FFD166' : '#FFFFFF'} />
+            <RefreshCw size={17} color={theme.primary} />
           </TouchableOpacity>
         }
       />
@@ -675,8 +674,8 @@ export default function AdhanScreen() {
                         style={[
                           styles.checkCircle,
                           {
-                            borderColor: done ? '#10B981' : theme.border,
-                            backgroundColor: done ? '#10B981' : 'transparent',
+                            borderColor: done ? '#C97A1E' : theme.border,
+                            backgroundColor: done ? '#C97A1E' : 'transparent',
                           },
                         ]}
                       >
@@ -708,8 +707,8 @@ export default function AdhanScreen() {
                         {
                           backgroundColor: alertOn
                             ? isDark
-                              ? 'rgba(212,168,83,0.18)'
-                              : 'rgba(27,67,50,0.1)'
+                              ? 'rgba(217,135,77,0.18)'
+                              : 'rgba(169,72,28,0.1)'
                             : 'transparent',
                         },
                       ]}
@@ -975,6 +974,8 @@ export default function AdhanScreen() {
               value={settings.notificationsEnabled}
               onValueChange={(v) => updateSettings({ notificationsEnabled: v })}
               trackColor={{ false: theme.border, true: accent }}
+              thumbColor="#FFFFFF"
+              {...({ activeThumbColor: '#FFFFFF' } as object)}
             />
           </View>
 
@@ -986,6 +987,8 @@ export default function AdhanScreen() {
               value={settings.autoPlayAdhan}
               onValueChange={(v) => updateSettings({ autoPlayAdhan: v })}
               trackColor={{ false: theme.border, true: accent }}
+              thumbColor="#FFFFFF"
+              {...({ activeThumbColor: '#FFFFFF' } as object)}
             />
           </View>
 
@@ -1052,7 +1055,7 @@ export default function AdhanScreen() {
               ]}
             >
               {copiedDua ? (
-                <Check size={14} color="#10B981" />
+                <Check size={14} color="#C97A1E" />
               ) : (
                 <Share2 size={14} color={accent} />
               )}

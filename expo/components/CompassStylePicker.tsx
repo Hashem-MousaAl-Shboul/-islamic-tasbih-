@@ -23,17 +23,17 @@ import { androidTextFix } from '@/utils/androidOptimizations';
 import { createShadow } from '@/utils/shadowUtils';
 
 // ── Design tokens ──────────────────────────────────────────────
-const GOLD = '#D4A853';
-const DARK_BG = '#1B1F2E';
-const DARK_CARD = '#232838';
-const DARK_BORDER = '#2D3142';
-const LIGHT_BG = '#F5F1E8';
+const GOLD = '#D9874D';
+const DARK_BG = '#1A100C';
+const DARK_CARD = '#271912';
+const DARK_BORDER = '#3D2A1F';
+const LIGHT_BG = '#FDEFDF';
 const LIGHT_CARD = '#FFFFFF';
-const LIGHT_BORDER = '#E0E8E5';
+const LIGHT_BORDER = '#EAD3BF';
 const TEXT_LIGHT = '#FFFFFF';
-const TEXT_DARK = '#1B4332';
+const TEXT_DARK = '#A9481C';
 const TEXT_MUTED_LIGHT = 'rgba(255,255,255,0.55)';
-const TEXT_MUTED_DARK = 'rgba(27,67,50,0.5)';
+const TEXT_MUTED_DARK = 'rgba(169,72,28,0.5)';
 
 // ════════════════════════════════════════════════════════════════
 //  MINI COMPASS PREVIEW — small SVG preview for each dial style
@@ -74,7 +74,7 @@ const MiniPreview = memo(function MiniPreview({
       ? arrowColor.color
       : isDark
         ? 'rgba(255,255,255,0.3)'
-        : 'rgba(27,67,50,0.2)';
+        : 'rgba(169,72,28,0.2)';
 
     ticks.push(
       <View

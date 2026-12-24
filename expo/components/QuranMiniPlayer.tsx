@@ -24,10 +24,10 @@ import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { androidTextFix } from '@/utils/androidOptimizations';
 import { createShadow } from '@/utils/shadowUtils';
 
-const GOLD = '#D4A853';
-const DEEP_GREEN = '#1B4332';
-const DARK_BG = '#1B1F2E';
-const IVORY = '#F7F4EE';
+const GOLD = '#D9874D';
+const DEEP_GREEN = '#A9481C';
+const DARK_BG = '#1A100C';
+const IVORY = '#FDEFDF';
 
 /**
  * Mini audio player bar shown at the bottom of the Quran screen.
@@ -288,9 +288,9 @@ const styles = StyleSheet.create({
     alignItems: 'center' as const,
   },
   auxButtonActive: {
-    backgroundColor: 'rgba(212,168,83,0.2)',
+    backgroundColor: 'rgba(217,135,77,0.2)',
     borderWidth: 1,
-    borderColor: 'rgba(212,168,83,0.4)',
+    borderColor: 'rgba(217,135,77,0.4)',
   },
   playButton: {
     width: 48,
