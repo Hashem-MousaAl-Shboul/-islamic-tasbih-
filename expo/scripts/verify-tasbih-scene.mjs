@@ -27,20 +27,9 @@ if (scene) {
   await page.waitForTimeout(900);
   await page.screenshot({ path: join(dir, 'tasbih-12.png') });
 }
-const libraryTab = page.getByRole('tab', { name: /المكتبة|Library/ }).first();
-if (await libraryTab.count()) {
-  await libraryTab.click();
-  await page.waitForTimeout(1200);
-  await page.screenshot({ path: join(dir, 'tasbih-library.png') });
-  await page.getByRole('tab', { name: /المسبحة|Counter/ }).first().click();
-  await page.waitForTimeout(1200);
-}
-const addBtn = page.getByText(/Add Dhikr|إضافة ذكر/).first();
-if (await addBtn.count()) {
-  await addBtn.click();
-  await page.waitForTimeout(1200);
-  await page.screenshot({ path: join(dir, 'tasbih-menu.png') });
-}
+await page.getByRole('button', { name: /أدوات التسبيح|Tasbih tools/ }).click();
+await page.waitForTimeout(1200);
+await page.screenshot({ path: join(dir, 'tasbih-menu.png') });
 console.log(JSON.stringify({ url: page.url(), scene, errors }));
 await browser.close();
 server.close();
