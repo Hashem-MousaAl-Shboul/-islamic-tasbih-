@@ -17,13 +17,11 @@ import createContextHook from '@nkzw/create-context-hook';
 import { supabase, isSupabaseConfigured } from '@/utils/supabase';
 import type { User } from '@supabase/supabase-js';
 
-// تجنب استدعاء جلسة المصادقة على الويب داخل iframe لمنع أخطاء الأمان Cross-Origin
-if (Platform.OS !== 'web') {
-  try {
-    WebBrowser.maybeCompleteAuthSession();
-  } catch (e) {
-    console.warn('[Auth] WebBrowser session complete error:', e);
-  }
+// يُكمل جلسة OAuth: على الويب تُرسل النافذة المنبثقة النتيجة للصفحة الأم ثم تُغلق
+try {
+  WebBrowser.maybeCompleteAuthSession();
+} catch (e) {
+  console.warn('[Auth] WebBrowser session complete error:', e);
 }
 
 const extra = Constants.expoConfig?.extra;
@@ -379,28 +377,28 @@ export const [AuthProvider, useAuthStore] = createContextHook<AuthStore>(() => {
 
     // Subscribe to auth changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
-        if (!active) return;
+      (event, session) => {
+        // استدعاء Supabase داخل هذا المستمع مباشرة يُجمّد عميل المصادقة، لذا يُؤجَّل
+        setTimeout(async () => {
+          if (!active) return;
 
-        if (event === 'SIGNED_IN' && session?.user) {
-          await AsyncStorage.removeItem(GUEST_STORAGE_KEY);
-          setUser(session.user);
-          try {
+          if (event === 'SIGNED_IN' && session?.user) {
+            await AsyncStorage.removeItem(GUEST_STORAGE_KEY);
+            setUser(session.user);
+            setProfile(createProfileFromUser(session.user));
+            setIsLoading(false);
             await persistProfile(session.user);
-          } catch {
-            if (active) setProfile(createProfileFromUser(session.user));
+          } else if (event === 'SIGNED_OUT') {
+            const savedGuest = await AsyncStorage.getItem(GUEST_STORAGE_KEY);
+            if (!savedGuest && active) {
+              setUser(null);
+              setProfile(null);
+            }
+            if (active) setIsLoading(false);
+          } else if (event === 'TOKEN_REFRESHED' && session?.user) {
+            setUser(session.user);
           }
-          if (active) setIsLoading(false);
-        } else if (event === 'SIGNED_OUT') {
-          const savedGuest = await AsyncStorage.getItem(GUEST_STORAGE_KEY);
-          if (!savedGuest && active) {
-            setUser(null);
-            setProfile(null);
-          }
-          if (active) setIsLoading(false);
-        } else if (event === 'TOKEN_REFRESHED' && session?.user) {
-          setUser(session.user);
-        }
+        }, 0);
       }
     );
 
