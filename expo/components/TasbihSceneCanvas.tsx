@@ -1,593 +1,357 @@
-import { memo, useEffect, useMemo, useRef } from 'react';
-import {
-  Animated,
-  Easing,
-  Pressable,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-  useWindowDimensions,
-} from 'react-native';
-import Svg, {
-  Circle,
-  Defs,
-  Ellipse,
-  LinearGradient as SvgLinearGradient,
-  Path,
-  RadialGradient,
-  Rect,
-  Stop,
-} from 'react-native-svg';
-import { Check, ChevronDown, Plus, Sparkles } from 'lucide-react-native';
-import { useTheme } from '@/theme/ThemeProvider';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, Pressable, StyleSheet, Text, View, type LayoutChangeEvent, type TextStyle } from 'react-native';
+import Svg, { Circle, Defs, Ellipse, G, Line, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { useFonts } from 'expo-font';
+import { Amiri_700Bold } from '@expo-google-fonts/amiri/700Bold';
+import { Montserrat_500Medium } from '@expo-google-fonts/montserrat/500Medium';
+import { Montserrat_700Bold } from '@expo-google-fonts/montserrat/700Bold';
 import type { TasbihItem } from '@/hooks/useTasbihStore';
-import { androidTextFix } from '@/utils/androidOptimizations';
 
 interface TasbihSceneCanvasProps {
   activeDhikr: TasbihItem;
-  dhikrList: TasbihItem[];
   showTransliteration?: boolean;
   showTranslation?: boolean;
   isArabic?: boolean;
+  topInset: number;
+  bottomInset: number;
   onIncrement: () => void;
-  onSelectDhikr?: (id: string) => void;
-  onOpenPicker?: () => void;
-  onChangeTarget?: (target: number) => void;
-  onOpenAddModal?: () => void;
+  onOpenPicker: () => void;
 }
 
-const TARGET_QUICK_PRESETS = [33, 99, 100];
+const INK = '#371C0D';
+const RUST = '#A9481C';
 
-const PEBBLE_LAYOUT = [
-  { x: -34, y: 12, rx: 9, ry: 6 },
-  { x: -16, y: 14, rx: 10, ry: 6.5 },
-  { x: 4, y: 13, rx: 9.5, ry: 6.5 },
-  { x: 24, y: 13, rx: 9, ry: 6 },
-  { x: -24, y: 4, rx: 9, ry: 6 },
-  { x: -4, y: 5, rx: 10, ry: 6.5 },
-  { x: 16, y: 4, rx: 9, ry: 6 },
-  { x: -12, y: -4, rx: 9, ry: 6 },
-  { x: 8, y: -4, rx: 9, ry: 6 },
-  { x: -2, y: -12, rx: 8.5, ry: 5.5 },
-];
+/** كومة كرات الذنوب بإحداثيات التصميم (720×1242)، من الأسفل إلى الأعلى. */
+const BALLS = [17, 16, 15, 15, 14, 13, 12, 11, 8].flatMap((n, row) =>
+  Array.from({ length: n }, (_, i) => ({ x: 360 - ((n - 1) * 15.8) / 2 + i * 15.8, y: 886 - row * 14 })),
+);
+
+const BEADS = Array.from({ length: 9 }, (_, i) => ({ x: -20 + i * 37.4, y: 396 + i * 9.4 }));
+
+const STONES = [[6, 36], [20, 28], [30, 40], [42, 52], [63, 44], [70, 24], [83, 70], [48, 72]].map(([x = 0, dy = 0]) => ({ px: x / 100, dy }));
 
 export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
   activeDhikr,
   showTransliteration = true,
   showTranslation = true,
   isArabic = true,
+  topInset,
+  bottomInset,
   onIncrement,
   onOpenPicker,
-  onChangeTarget,
-  onOpenAddModal,
 }: TasbihSceneCanvasProps) {
-  const theme = useTheme();
-  const isGolden = theme.mode === 'golden';
-  const isDark = theme.mode === 'dark';
+  const [fontsLoaded] = useFonts({ Amiri_700Bold, Montserrat_500Medium, Montserrat_700Bold });
+  const [size, setSize] = useState({ w: 0, h: 0 });
 
   const count = activeDhikr.count;
   const target = Math.max(1, activeDhikr.targetCount);
   const progress = Math.min(1, count / target);
-  const pct = Math.round(progress * 100);
-  const visiblePebbles = count === 0 ? 0 : Math.max(1, Math.round(progress * PEBBLE_LAYOUT.length));
+  const left = Math.ceil(BALLS.length * (1 - progress));
 
-  const scaleAnim = useRef(new Animated.Value(1)).current;
-  const dropAnim = useRef(new Animated.Value(0)).current;
-  const dropOpacity = useRef(new Animated.Value(0)).current;
-  const prevCountRef = useRef(count);
+  const fall = useRef(new Animated.Value(1)).current;
+  const slide = useRef(new Animated.Value(0)).current;
+  const pop = useRef(new Animated.Value(1)).current;
+  const prev = useRef({ id: activeDhikr.id, count });
 
   useEffect(() => {
-    if (count > prevCountRef.current) {
-      scaleAnim.setValue(0.95);
-      Animated.spring(scaleAnim, {
-        toValue: 1,
-        tension: 260,
-        friction: 14,
-        useNativeDriver: true,
-      }).start();
+    const before = prev.current;
+    prev.current = { id: activeDhikr.id, count };
+    if (before.id !== activeDhikr.id || count <= before.count) return;
+    fall.setValue(0);
+    slide.setValue(-1);
+    pop.setValue(1.12);
+    Animated.parallel([
+      Animated.timing(fall, { toValue: 1, duration: 620, easing: Easing.in(Easing.quad), useNativeDriver: true }),
+      Animated.spring(slide, { toValue: 0, tension: 180, friction: 12, useNativeDriver: true }),
+      Animated.spring(pop, { toValue: 1, tension: 220, friction: 9, useNativeDriver: true }),
+    ]).start();
+  }, [activeDhikr.id, count, fall, slide, pop]);
 
-      dropAnim.setValue(0);
-      dropOpacity.setValue(1);
-      Animated.parallel([
-        Animated.timing(dropAnim, {
-          toValue: 1,
-          duration: 380,
-          easing: Easing.out(Easing.quad),
-          useNativeDriver: true,
-        }),
-        Animated.timing(dropOpacity, {
-          toValue: 0,
-          duration: 420,
-          useNativeDriver: true,
-        }),
-      ]).start();
-    }
-    prevCountRef.current = count;
-  }, [count, scaleAnim, dropAnim, dropOpacity]);
+  const balls = useMemo(
+    () => BALLS.slice(0, left).map((b, i) => <Circle key={i} cx={b.x} cy={b.y} r={9.4} fill="url(#ball)" />),
+    [left],
+  );
 
-  const palette = useMemo(() => {
-    if (isGolden) {
-      return {
-        skyTop: '#0E0B05',
-        skyMid: '#1C160A',
-        skyBottom: '#2B200D',
-        orbColor: '#F5C451',
-        orbGlow: 'rgba(245, 196, 81, 0.35)',
-        duneBack: '#261D0B',
-        duneFront: '#1A1307',
-        bowlRim: '#D4A853',
-        bowlBody: '#2D2210',
-        pebbleFill: '#F5C451',
-        pebbleShade: '#A87E2F',
-        accent: '#F5C451',
-        cardBg: 'rgba(26, 22, 12, 0.86)',
-        cardBorder: 'rgba(212, 168, 83, 0.45)',
-        countColor: '#FFF7DF',
-        subColor: '#F5C451',
-      };
-    }
-    if (isDark) {
-      return {
-        skyTop: '#131826',
-        skyMid: '#1C253B',
-        skyBottom: '#25314D',
-        orbColor: '#D4A853',
-        orbGlow: 'rgba(212, 168, 83, 0.28)',
-        duneBack: '#1B253A',
-        duneFront: '#141C2E',
-        bowlRim: '#D4A853',
-        bowlBody: '#222B42',
-        pebbleFill: '#D4A853',
-        pebbleShade: '#8C6A25',
-        accent: '#D4A853',
-        cardBg: 'rgba(29, 36, 54, 0.85)',
-        cardBorder: 'rgba(212, 168, 83, 0.32)',
-        countColor: '#FFFFFF',
-        subColor: '#B9C3BD',
-      };
-    }
-    return {
-      skyTop: '#EFE4D2',
-      skyMid: '#F5ECE0',
-      skyBottom: '#E6D4BC',
-      orbColor: '#D4A853',
-      orbGlow: 'rgba(212, 168, 83, 0.32)',
-      duneBack: '#D6BE9E',
-      duneFront: '#C7A983',
-      bowlRim: '#1B4332',
-      bowlBody: '#275943',
-      pebbleFill: '#1B4332',
-      pebbleShade: '#D4A853',
-      accent: '#B95729',
-      cardBg: 'rgba(255, 253, 249, 0.88)',
-      cardBorder: 'rgba(27, 67, 50, 0.22)',
-      countColor: '#173B2D',
-      subColor: '#5D6F66',
-    };
-  }, [isGolden, isDark]);
+  const onLayout = (e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    setSize({ w: width, h: height });
+  };
 
-  const { width: winWidth } = useWindowDimensions();
-  const width = Math.max(300, Math.round(winWidth - 26));
-  const sceneHeight = 350;
-  const bowlCenterX = width / 2;
-  const bowlCenterY = sceneHeight - 44;
+  const { w, h } = size;
+  const usable = Math.max(1, h - topInset - bottomInset);
+  const s = Math.min(w / 720, usable / 1215);
+  const ox = (w - 720 * s) / 2;
+  const oy = topInset + (usable - 1215 * s) / 2;
+  const X = (v: number) => ox + v * s;
+  const Y = (v: number) => oy + v * s;
 
-  const dropTranslateY = dropAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [-68, 8],
+  const font = (family: 'Montserrat_500Medium' | 'Montserrat_700Bold' | 'Amiri_700Bold'): TextStyle =>
+    fontsLoaded ? { fontFamily: family } : { fontWeight: family === 'Montserrat_500Medium' ? '500' : '700' };
+  const bold = font('Montserrat_700Bold');
+  const medium = font('Montserrat_500Medium');
+
+  const isIstighfar = /[أا]ستغفر/.test(activeDhikr.arabicText.replace(/[\u064B-\u065F\u0670]/g, ''));
+  const title = (isArabic ? activeDhikr.arabicText : activeDhikr.transliteration).toUpperCase();
+
+  // يستقيم ظهر الرجل قليلاً كلما خفّ الحمل
+  const lift = Math.round(progress * 26);
+
+  const center = (top: number, height: number) => ({
+    position: 'absolute' as const,
+    left: 0,
+    right: 0,
+    top: Y(top),
+    height: height * s,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
   });
 
+  const horizon = Y(1100);
+  const tuft = 15 * Math.max(s, 0.3);
+
   return (
-    <View
-      style={[
-        styles.wrapper,
-        {
-          borderColor: palette.cardBorder,
-          backgroundColor: palette.skyTop,
-        },
-      ]}
-    >
-      {/* Top Bar Inside Scene */}
-      <View style={styles.topControls}>
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={onOpenPicker}
-          style={[
-            styles.dhikrChip,
-            {
-              backgroundColor: palette.cardBg,
-              borderColor: palette.cardBorder,
-            },
-          ]}
-        >
-          <Sparkles size={13} color={palette.accent} />
-          <Text
-            style={[styles.dhikrChipText, { color: palette.countColor }, androidTextFix]}
-            numberOfLines={1}
-          >
-            {activeDhikr.arabicText}
-          </Text>
-          <ChevronDown size={14} color={palette.subColor} />
-        </TouchableOpacity>
-
-        <View style={styles.topRightActions}>
-          {onChangeTarget && (
-            <View
-              style={[
-                styles.targetQuickRow,
-                { backgroundColor: palette.cardBg, borderColor: palette.cardBorder },
-              ]}
-            >
-              {TARGET_QUICK_PRESETS.map((preset) => {
-                const selected = target === preset;
-                return (
-                  <TouchableOpacity
-                    key={preset}
-                    onPress={() => onChangeTarget(preset)}
-                    style={[
-                      styles.targetPill,
-                      selected && { backgroundColor: palette.accent },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.targetPillText,
-                        {
-                          color: selected
-                            ? isGolden || isDark
-                              ? '#120F08'
-                              : '#FFFFFF'
-                            : palette.subColor,
-                        },
-                      ]}
-                    >
-                      {preset}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          )}
-          {onOpenAddModal && (
-            <TouchableOpacity
-              onPress={onOpenAddModal}
-              style={[
-                styles.addBtn,
-                { backgroundColor: palette.cardBg, borderColor: palette.cardBorder },
-              ]}
-              accessibilityLabel={isArabic ? 'إضافة تسبيح' : 'Add Dhikr'}
-            >
-              <Plus size={16} color={palette.accent} />
-            </TouchableOpacity>
-          )}
-        </View>
-      </View>
-
-      {/* Interactive SVG Sanctuary Canvas */}
-      <Pressable
-        onPress={onIncrement}
-        style={styles.tapSurface}
-        accessibilityRole="button"
-        accessibilityLabel={`${activeDhikr.arabicText} ${count} / ${target}`}
-      >
-        <Svg
-          width={width}
-          height={sceneHeight}
-          viewBox={`0 0 ${width} ${sceneHeight}`}
-          style={StyleSheet.absoluteFill}
-        >
-          <Defs>
-            <SvgLinearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={palette.skyTop} />
-              <Stop offset="0.58" stopColor={palette.skyMid} />
-              <Stop offset="1" stopColor={palette.skyBottom} />
-            </SvgLinearGradient>
-            <RadialGradient id="orbAura" cx="50%" cy="34%" r="42%">
-              <Stop offset="0" stopColor={palette.orbColor} stopOpacity="0.34" />
-              <Stop offset="1" stopColor={palette.orbColor} stopOpacity="0" />
-            </RadialGradient>
-          </Defs>
-
-          <Rect x={0} y={0} width={width} height={sceneHeight} fill="url(#skyGrad)" />
-          <Circle cx={width / 2} cy={104} r={120} fill="url(#orbAura)" />
-
-          {/* Subtle crescent/sun emblem */}
-          <Circle
-            cx={width * 0.8}
-            cy={46}
-            r={16}
-            fill={palette.orbColor}
-            opacity={isGolden ? 0.85 : 0.72}
-          />
-          {isDark || isGolden ? (
-            <Circle cx={width * 0.8 + 6} cy={42} r={14} fill={palette.skyTop} />
-          ) : null}
-
-          {/* Dunes horizon */}
-          <Path
-            d={`M0,${sceneHeight - 86} Q${width * 0.28},${sceneHeight - 118} ${width * 0.56},${sceneHeight - 84} T${width},${sceneHeight - 92} L${width},${sceneHeight} L0,${sceneHeight} Z`}
-            fill={palette.duneBack}
-          />
-          <Path
-            d={`M0,${sceneHeight - 60} Q${width * 0.35},${sceneHeight - 82} ${width * 0.7},${sceneHeight - 56} T${width},${sceneHeight - 66} L${width},${sceneHeight} L0,${sceneHeight} Z`}
-            fill={palette.duneFront}
-          />
-
-          {/* Pebble Mound Inside Bowl */}
-          {PEBBLE_LAYOUT.slice(0, visiblePebbles).map((p, idx) => (
-            <Ellipse
-              key={idx}
-              cx={bowlCenterX + p.x}
-              cy={bowlCenterY - 8 + p.y * 0.55}
-              rx={p.rx}
-              ry={p.ry}
-              fill={idx % 2 === 0 ? palette.pebbleFill : palette.pebbleShade}
-              stroke="rgba(0,0,0,0.22)"
-              strokeWidth={1}
+    <View style={styles.fill} onLayout={onLayout} testID="tasbih-scene">
+      {w > 0 && (
+        <>
+          <Svg width={w} height={h} style={StyleSheet.absoluteFill}>
+            <Defs>
+              <LinearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor="#FDEFDF" />
+                <Stop offset="0.3" stopColor="#FBD9B5" />
+                <Stop offset="0.65" stopColor="#F3B682" />
+                <Stop offset="1" stopColor="#E69A61" />
+              </LinearGradient>
+              <LinearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor="#D9874D" />
+                <Stop offset="1" stopColor="#A95A27" />
+              </LinearGradient>
+              <RadialGradient id="glow" cx="50%" cy="50%" r="50%">
+                <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.75" />
+                <Stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
+              </RadialGradient>
+            </Defs>
+            <Rect width={w} height={h} fill="url(#sky)" />
+            <Circle cx={X(605)} cy={Y(135)} r={120 * s} fill="url(#glow)" />
+            <Path
+              transform={`translate(${X(605)} ${Y(135)}) scale(${s})`}
+              d="M-8,-35 C-30,-28 -41,-8 -36,12 C-30,36 0,45 30,18 C4,26 -18,12 -20,-8 C-21,-20 -16,-29 -8,-35 Z"
+              fill="#FBDDB4"
             />
-          ))}
+            <Path
+              d={`M0,${horizon - 45 * s} Q${w * 0.18},${horizon - 38 * s} ${w * 0.4},${horizon - 18 * s} T${w * 0.78},${horizon - 70 * s} Q${w * 0.9},${horizon - 58 * s} ${w},${horizon - 45 * s} L${w},${horizon} L0,${horizon} Z`}
+              fill="#DF8F55"
+              opacity={0.85}
+            />
+            <Rect y={horizon} width={w} height={Math.max(0, h - horizon)} fill="url(#ground)" />
+            {Array.from({ length: Math.ceil(w / tuft) }, (_, i) => (
+              <Line key={i} x1={i * tuft + 3} y1={horizon + 3} x2={i * tuft + 3 + ((i % 3) - 1) * 3} y2={horizon - (7 + (i % 4) * 3) * s} stroke="#A85C2B" strokeWidth={1} opacity={0.6} />
+            ))}
+            {STONES.map(({ px, dy }, i) => (
+              <Ellipse key={i} cx={w * px} cy={horizon + dy * s} rx={9 * s} ry={3.5 * s} fill="#9C4F20" opacity={0.35} />
+            ))}
+          </Svg>
 
-          {/* Sanctuary Alabaster / Bronze Bowl */}
-          <Path
-            d={`M${bowlCenterX - 66},${bowlCenterY - 4} Q${bowlCenterX},${bowlCenterY + 54} ${bowlCenterX + 66},${bowlCenterY - 4} Q${bowlCenterX},${bowlCenterY + 12} ${bowlCenterX - 66},${bowlCenterY - 4} Z`}
-            fill={palette.bowlBody}
-            stroke={palette.bowlRim}
-            strokeWidth={2}
-          />
-          <Ellipse
-            cx={bowlCenterX}
-            cy={bowlCenterY - 4}
-            rx={66}
-            ry={11}
-            fill="none"
-            stroke={palette.bowlRim}
-            strokeWidth={2}
-          />
-        </Svg>
+          <Svg width={720 * s} height={1215 * s} viewBox="0 0 720 1215" style={{ position: 'absolute', left: ox, top: oy }}>
+            <Defs>
+              <RadialGradient id="ball" cx="35%" cy="30%" r="70%">
+                <Stop offset="0" stopColor="#8A817C" />
+                <Stop offset="0.35" stopColor="#2E2826" />
+                <Stop offset="1" stopColor="#0E0B0A" />
+              </RadialGradient>
+              <LinearGradient id="bowl" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor="#9C7258" />
+                <Stop offset="1" stopColor="#52321F" />
+              </LinearGradient>
+            </Defs>
+            <Line x1={290} y1={289} x2={430} y2={289} stroke="#C79A7C" strokeWidth={1.5} />
+            <Path d="M360,282 l7,7 -7,7 -7,-7 Z" fill="#DF8A60" />
 
-        {/* Falling Animated Bead */}
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.fallingBead,
-            {
-              backgroundColor: palette.orbColor,
-              opacity: dropOpacity,
-              transform: [{ translateY: dropTranslateY }],
-            },
-          ]}
-        />
+            <Ellipse cx={345} cy={1104} rx={130} ry={11} fill="#6B3312" opacity={0.3} />
+            {/* الساق الخلفية والذراع الخلفية */}
+            <Path d={`M330,${975 - lift} L368,1038 L310,1099`} stroke="#6E4930" strokeWidth={15} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            <Path d={`M392,${956 - lift} L432,${985 - lift} L478,${942 - lift}`} stroke="#6E4930" strokeWidth={13} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            <G transform={`translate(0 ${-lift})`}>
+              {balls}
+              <Path d="M217,890 Q360,912 503,890 C497,925 440,947 360,947 C280,947 223,925 217,890 Z" fill="url(#bowl)" stroke="#3D2314" strokeWidth={2} />
+              <Path d="M217,890 Q360,912 503,890" stroke="#E2B58E" strokeWidth={3.5} fill="none" />
+              <Path d="M354,945 L400,955 L476,940" stroke={INK} strokeWidth={14} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+              <Circle cx={510} cy={947} r={27} fill={INK} />
+              <Path
+                d={progress >= 1 ? 'M511,936 q7,-7 14,-2 M516,954 q9,9 18,-3' : 'M513,938 L527,930 M517,961 q7,-9 16,-3'}
+                stroke="#FBE3CB"
+                strokeWidth={3}
+                fill="none"
+                strokeLinecap="round"
+              />
+              <Circle cx={519} cy={944} r={2.8} fill="#FBE3CB" />
+            </G>
+            <Path d={`M355,${950 - lift} L331,${974 - lift} L388,1029 L352,1099`} stroke={INK} strokeWidth={16} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+          </Svg>
 
-        {/* Center Dhikr Headline & Counter */}
-        <Animated.View
-          style={[
-            styles.centerDisplay,
-            { transform: [{ scale: scaleAnim }] },
-          ]}
-        >
-          <Text
-            style={[styles.arabicMain, { color: palette.countColor }, androidTextFix]}
+          {/* المسبحة */}
+          <Animated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, { transform: [{ translateX: Animated.multiply(slide, 37.4 * s) }, { translateY: Animated.multiply(slide, 9.4 * s) }] }]}
           >
-            {activeDhikr.arabicText}
-          </Text>
+            <Svg width={w} height={h}>
+              <Defs>
+                <RadialGradient id="pearl" cx="35%" cy="30%" r="75%">
+                  <Stop offset="0" stopColor="#FFE9D6" />
+                  <Stop offset="0.45" stopColor="#F09A66" />
+                  <Stop offset="1" stopColor="#C4603A" />
+                </RadialGradient>
+              </Defs>
+              <Path d={`M0,${Y(401)} L${X(285)},${Y(470)} Q${X(320)},${Y(476)} ${X(362)},${Y(472)}`} stroke="#A9713F" strokeWidth={2.5 * s} fill="none" />
+              {BEADS.map((b, i) => (
+                <Circle key={i} cx={X(b.x)} cy={Y(b.y)} r={17.5 * s} fill="url(#pearl)" />
+              ))}
+              <Circle cx={X(362)} cy={Y(472)} r={6 * s} fill="#B08A2E" />
+            </Svg>
+          </Animated.View>
 
-          {showTransliteration && activeDhikr.transliteration ? (
-            <Text
-              style={[styles.translitText, { color: palette.subColor }, androidTextFix]}
-              numberOfLines={1}
-            >
-              {activeDhikr.transliteration}
-            </Text>
-          ) : null}
+          {/* كرة الذنب المتساقطة */}
+          <Animated.View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              left: X(268),
+              top: Y(820 - lift),
+              width: 19 * s,
+              height: 19 * s,
+              borderRadius: 10 * s,
+              backgroundColor: '#1C1412',
+              opacity: fall.interpolate({ inputRange: [0, 0.85, 1], outputRange: [1, 1, 0] }),
+              transform: [
+                { translateX: fall.interpolate({ inputRange: [0, 1], outputRange: [0, -150 * s] }) },
+                { translateY: fall.interpolate({ inputRange: [0, 0.25, 1], outputRange: [0, -60 * s, 265 * s] }) },
+              ],
+            }}
+          />
 
-          {showTranslation && activeDhikr.translation ? (
-            <Text
-              style={[styles.translationText, { color: palette.subColor }, androidTextFix]}
-              numberOfLines={2}
-            >
-              {activeDhikr.translation}
-            </Text>
-          ) : null}
-
-          <View style={styles.counterCluster}>
-            <Text style={[styles.countNumber, { color: palette.countColor }]}>
-              {count}
-            </Text>
-            <Text style={[styles.targetSlash, { color: palette.subColor }]}>
-              / {target}
+          <View style={[center(95, 175), { paddingHorizontal: 30 * s }]}>
+            <Text numberOfLines={2} adjustsFontSizeToFit style={[font('Amiri_700Bold'), styles.ink, { fontSize: 76 * s, lineHeight: 140 * s }]}>
+              {activeDhikr.arabicText}
             </Text>
           </View>
 
-          <View style={styles.progressBadgeRow}>
-            <View
-              style={[
-                styles.progressTrack,
-                {
-                  backgroundColor: isDark || isGolden
-                    ? 'rgba(255,255,255,0.12)'
-                    : 'rgba(27,67,50,0.14)',
-                },
-              ]}
-            >
-              <View
-                style={[
-                  styles.progressFill,
-                  { width: `${pct}%`, backgroundColor: palette.accent },
-                ]}
-              />
-            </View>
-            <Text style={[styles.pctText, { color: palette.accent }]}>
-              {pct}%
-            </Text>
-            {count >= target && (
-              <View style={[styles.doneTag, { backgroundColor: palette.accent }]}>
-                <Check size={11} color={isDark || isGolden ? '#120F08' : '#FFFFFF'} />
-              </View>
+          <View style={center(303, 90)}>
+            {showTransliteration && (
+              <Text numberOfLines={1} adjustsFontSizeToFit style={[bold, styles.ink, { fontSize: 40 * s, paddingHorizontal: 24 * s }]}>
+                {activeDhikr.transliteration}
+              </Text>
+            )}
+            {showTranslation && (
+              <Text numberOfLines={1} adjustsFontSizeToFit style={[medium, styles.sub, { fontSize: 20 * s, textAlign: 'center', paddingHorizontal: 30 * s }]}>
+                {activeDhikr.translation.split(/(Allah)/).map((part, i) =>
+                  part === 'Allah' ? (
+                    <Text key={i} style={[bold, { color: RUST }]}>{part}</Text>
+                  ) : (
+                    part
+                  ),
+                )}
+              </Text>
             )}
           </View>
 
-          <Text style={[styles.tapHint, { color: palette.subColor }, androidTextFix]}>
-            {isArabic ? 'اضغط في أي مكان للتسبيح' : 'Tap anywhere to count'}
-          </Text>
-        </Animated.View>
-      </Pressable>
+          <View style={{ position: 'absolute', left: X(47), top: Y(568), width: 340 * s, alignItems: 'flex-start' }}>
+            <Text style={[bold, styles.ink, styles.start, { fontSize: 28 * s, lineHeight: 34 * s, width: 230 * s }]}>
+              {count >= target ? (isArabic ? 'خفّ حملك' : 'Load lifted') : isArabic ? 'خفّف حملك' : 'Lighten your load'}
+            </Text>
+            <Text style={[medium, styles.sub, styles.start, { fontSize: 17 * s, lineHeight: 24 * s, marginTop: 10 * s, width: 180 * s }]}>
+              {isArabic
+                ? `كل ${isIstighfar ? 'استغفار' : 'ذكر'} يُسقط عنك ذنباً`
+                : `every ${isIstighfar ? 'istighfar' : 'dhikr'} knocks a sin away`}
+            </Text>
+          </View>
+
+          <Animated.View
+            style={[styles.ring, { left: X(512), top: Y(561), width: 124 * s, height: 124 * s, borderRadius: 62 * s, borderWidth: 2.5 * s, transform: [{ scale: pop }] }]}
+          >
+            <Svg width={119 * s} height={119 * s} viewBox="0 0 119 119" style={StyleSheet.absoluteFill}>
+              <Circle cx={59.5} cy={59.5} r={49} stroke="#E4D2C0" strokeWidth={6} fill="none" />
+              {progress > 0 && (
+                <Circle
+                  cx={59.5}
+                  cy={59.5}
+                  r={49}
+                  stroke={RUST}
+                  strokeWidth={6}
+                  fill="none"
+                  strokeDasharray={`${2 * Math.PI * 49}`}
+                  strokeDashoffset={2 * Math.PI * 49 * (1 - progress)}
+                  transform="rotate(-90 59.5 59.5)"
+                />
+              )}
+            </Svg>
+            <Text style={[bold, styles.ink, { fontSize: 38 * s, lineHeight: 44 * s }]}>{count}</Text>
+            <Text style={[medium, styles.sub, { fontSize: 13 * s }]}>/ {target}</Text>
+          </Animated.View>
+
+          <View style={center(899 - lift, 34)}>
+            <Text style={[bold, styles.bowlText, { fontSize: 24 * s, letterSpacing: isArabic ? 0 : 6 * s }]}>
+              {isArabic ? 'الذنوب' : 'SINS'}
+            </Text>
+          </View>
+
+          <View style={center(1174, 34)}>
+            <Text style={[bold, styles.road, { fontSize: 17 * s, letterSpacing: isArabic ? 0 : 8 * s }]}>
+              {isArabic ? 'الطريق إلى الجنة' : 'road to jannah'}
+            </Text>
+          </View>
+
+          {/* طبقة اللمس: أي مكان في الشاشة يعدّ */}
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={onIncrement}
+            accessibilityRole="button"
+            accessibilityLabel={`${activeDhikr.arabicText} ${count} / ${target}`}
+          />
+
+          <View style={center(42, 46)} pointerEvents="box-none">
+            <Pressable
+              onPress={onOpenPicker}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={isArabic ? 'اختر الذكر' : 'Select dhikr'}
+              style={[styles.pill, { height: 44 * s, borderRadius: 22 * s, paddingHorizontal: 22 * s, maxWidth: 440 * s }]}
+            >
+              <Text numberOfLines={1} style={[bold, styles.pillText, { fontSize: 18 * s, letterSpacing: isArabic ? 0 : 3.5 * s }]}>
+                {title}
+              </Text>
+              <Text style={[bold, styles.pillText, { fontSize: 18 * s, letterSpacing: 3 * s, flexShrink: 0 }]}>
+                {' · '}
+                <Text style={{ color: RUST }}>{count}</Text> / {target}
+              </Text>
+            </Pressable>
+          </View>
+        </>
+      )}
     </View>
   );
 });
 
 const styles = StyleSheet.create({
-  wrapper: {
-    borderRadius: 26,
-    borderWidth: 1,
-    overflow: 'hidden',
-    minHeight: 350,
+  fill: { flex: 1, overflow: 'hidden', backgroundColor: '#F6C596' },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 249, 240, 0.75)',
+    borderWidth: 1.5,
+    borderColor: '#D5B7A2',
   },
-  topControls: {
+  pillText: { color: '#5C4033', flexShrink: 1 },
+  ink: { color: INK, textAlign: 'center', includeFontPadding: false },
+  sub: { color: '#6B3D26', includeFontPadding: false },
+  start: { textAlign: 'left' },
+  ring: {
     position: 'absolute',
-    top: 12,
-    left: 12,
-    right: 12,
-    zIndex: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 8,
-  },
-  dhikrChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    borderWidth: 1,
-    maxWidth: '52%',
-  },
-  dhikrChipText: {
-    fontSize: 12,
-    fontWeight: '700',
-    flexShrink: 1,
-  },
-  topRightActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  targetQuickRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: 999,
-    borderWidth: 1,
-    padding: 3,
-    gap: 2,
-  },
-  targetPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 999,
-  },
-  targetPillText: {
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  addBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    borderColor: '#7A3414',
+    backgroundColor: '#FBF0E2',
   },
-  tapSurface: {
-    minHeight: 350,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingTop: 52,
-    paddingBottom: 94,
-    paddingHorizontal: 20,
-  },
-  fallingBead: {
-    position: 'absolute',
-    bottom: 70,
-    width: 12,
-    height: 12,
-    borderRadius: 6,
-  },
-  centerDisplay: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 4,
-    gap: 4,
-  },
-  arabicMain: {
-    fontSize: 30,
-    fontWeight: '800',
-    textAlign: 'center',
-    lineHeight: 44,
-  },
-  translitText: {
-    fontSize: 13,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  translationText: {
-    fontSize: 12,
-    textAlign: 'center',
-    maxWidth: 280,
-    opacity: 0.85,
-  },
-  counterCluster: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 6,
-    marginTop: 6,
-  },
-  countNumber: {
-    fontSize: 54,
-    fontWeight: '900',
-    fontVariant: ['tabular-nums'],
-    lineHeight: 60,
-  },
-  targetSlash: {
-    fontSize: 18,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  progressBadgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 4,
-    width: 190,
-  },
-  progressTrack: {
-    flex: 1,
-    height: 6,
-    borderRadius: 3,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: 3,
-  },
-  pctText: {
-    fontSize: 11,
-    fontWeight: '800',
-    fontVariant: ['tabular-nums'],
-  },
-  doneTag: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tapHint: {
-    fontSize: 11,
-    marginTop: 6,
-    opacity: 0.78,
-  },
+  bowlText: { color: '#FBEBD9' },
+  road: { color: '#FCE6D2', opacity: 0.9 },
 });
 
 export default TasbihSceneCanvas;

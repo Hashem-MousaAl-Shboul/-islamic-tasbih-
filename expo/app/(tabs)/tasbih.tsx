@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  FlatList,
   KeyboardAvoidingView,
   Modal,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -18,8 +18,8 @@ import { useRouter } from 'expo-router';
 import {
   BarChart3,
   Check,
-  Flame,
   Minus,
+  MoreHorizontal,
   Plus,
   RotateCcw,
   Sparkles,
@@ -33,7 +33,6 @@ import {
 import { useTasbihStore, type TasbihItem } from '@/hooks/useTasbihStore';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useTheme } from '@/theme/ThemeProvider';
-import { UnifiedHeader } from '@/components/UnifiedHeader';
 import { ThemedBackground } from '@/components/ThemedBackground';
 import { TasbihSceneCanvas } from '@/components/TasbihSceneCanvas';
 import { TasbihFocusAudioBar } from '@/components/TasbihFocusAudioBar';
@@ -60,8 +59,6 @@ export default function TasbihScreen() {
   const { t, currentLanguage } = useLanguageStore();
   const isArabic = currentLanguage === 'ar' || currentLanguage === 'ur';
   const theme = useTheme();
-  const isGolden = theme.isGolden;
-  const isDark = theme.isDarkLike;
 
   const {
     tasbihItems,
@@ -82,6 +79,8 @@ export default function TasbihScreen() {
   const [showAddModal, setShowAddModal] = useState(false);
   const [showPickerModal, setShowPickerModal] = useState(false);
   const [showLeaderboardModal, setShowLeaderboardModal] = useState(false);
+  const [showMenu, setShowMenu] = useState(false);
+  const [adHeight, setAdHeight] = useState(0);
 
   const [arabicText, setArabicText] = useState('');
   const [transliteration, setTransliteration] = useState('');
@@ -210,244 +209,127 @@ export default function TasbihScreen() {
     );
   }
 
-  const accentColor = isGolden ? '#FFD166' : isDark ? '#D4A853' : '#B95729';
-  const utilitySurface = isGolden
-    ? 'rgba(26, 22, 12, 0.92)'
-    : isDark
-      ? 'rgba(35, 40, 56, 0.92)'
-      : 'rgba(255, 253, 249, 0.94)';
+  // يُغلق قائمة الأدوات قبل فتح نافذة أخرى (iOS لا يعرض نافذتين معاً)
+  const fromMenu = (action: () => void) => {
+    setShowMenu(false);
+    setTimeout(action, 350);
+  };
+
+  const menuActions = [
+    { label: isArabic ? 'تغيير الذكر' : 'Change dhikr', Icon: Sparkles, onPress: () => fromMenu(() => setShowPickerModal(true)) },
+    { label: t('add') || (isArabic ? 'إضافة' : 'Add'), Icon: Plus, onPress: () => fromMenu(() => setShowAddModal(true)) },
+    { label: t('undo') || (isArabic ? 'تراجع' : 'Undo'), Icon: Minus, disabled: activeDhikr.count <= 0, onPress: handleDecrement },
+    { label: t('reset') || (isArabic ? 'تصفير' : 'Reset'), Icon: RotateCcw, disabled: activeDhikr.count <= 0, onPress: () => fromMenu(handleReset) },
+    { label: t('sound') || (isArabic ? 'الصوت' : 'Sound'), Icon: settings.soundEnabled ? Volume2 : VolumeX, active: settings.soundEnabled, onPress: () => updateSettings({ soundEnabled: !settings.soundEnabled }) },
+    { label: t('vibration') || (isArabic ? 'الاهتزاز' : 'Vibration'), Icon: Vibrate, active: settings.vibrationEnabled, onPress: () => updateSettings({ vibrationEnabled: !settings.vibrationEnabled }) },
+    { label: t('statistics') || (isArabic ? 'الإحصائيات' : 'Statistics'), Icon: BarChart3, onPress: () => fromMenu(() => router.push('/statistics')) },
+    { label: isArabic ? 'المتصدرون' : 'Leaderboard', Icon: Trophy, onPress: () => fromMenu(() => setShowLeaderboardModal(true)) },
+  ];
+
+  const tabBarSpace = Math.max(insets.bottom, 10) + 66;
 
   return (
-    <ThemedBackground testID="tasbih-screen">
-      <UnifiedHeader
-        title={t('tasbih') || 'التسبيح'}
-        subtitle={
-          isArabic
-            ? `اليوم: ${stats.todayCount} · الإجمالي: ${stats.totalCount}`
-            : `Today: ${stats.todayCount} · Total: ${stats.totalCount}`
-        }
-        rightAction={
-          <TouchableOpacity
-            onPress={() => router.push('/statistics')}
-            style={[
-              styles.headerIconBtn,
-              {
-                backgroundColor: isGolden
-                  ? 'rgba(245, 196, 81, 0.16)'
-                  : 'rgba(255, 255, 255, 0.14)',
-              },
-            ]}
-            accessibilityLabel={t('statistics') || 'الإحصائيات'}
-          >
-            <BarChart3 size={18} color={isGolden ? '#FFD166' : '#FFFFFF'} />
-          </TouchableOpacity>
-        }
+    <View style={styles.screen} testID="tasbih-screen">
+      <TasbihSceneCanvas
+        activeDhikr={activeDhikr}
+        showTransliteration={settings.showTransliteration}
+        showTranslation={settings.showTranslation}
+        isArabic={isArabic}
+        topInset={insets.top}
+        bottomInset={tabBarSpace + adHeight}
+        onIncrement={handleIncrement}
+        onOpenPicker={() => setShowPickerModal(true)}
       />
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={[
-          styles.scrollContent,
-          { paddingBottom: Math.max(insets.bottom, 12) + 100 },
-        ]}
+      <TouchableOpacity
+        onPress={() => setShowMenu(true)}
+        style={[styles.menuBtn, { top: insets.top + 8 }]}
+        accessibilityRole="button"
+        accessibilityLabel={isArabic ? 'أدوات التسبيح' : 'Tasbih tools'}
       >
-        {/* Horizontal Dhikr Selector Pills */}
-        <FlatList
-          horizontal
-          data={activeItems}
-          keyExtractor={(item) => item.id}
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.chipsRow}
-          renderItem={({ item }) => {
-            const selected = item.id === activeDhikr.id;
-            return (
-              <TouchableOpacity
-                onPress={() => {
-                  if (settings.vibrationEnabled) hapticService.trigger('select');
-                  setSelectedItem(item.id);
-                }}
-                onLongPress={() => {
-                  if (item.category === 'custom') {
-                    Alert.alert(
-                      isArabic ? 'حذف التسبيح' : 'Delete Tasbih',
-                      item.arabicText,
-                      [
-                        { text: t('cancel') || 'إلغاء', style: 'cancel' },
-                        {
-                          text: t('delete') || 'حذف',
-                          style: 'destructive',
-                          onPress: () => deleteTasbih(item.id),
-                        },
-                      ]
-                    );
-                  }
-                }}
-                style={[
-                  styles.dhikrTabPill,
-                  {
-                    backgroundColor: selected ? theme.buttonBg : theme.card,
-                    borderColor: selected ? theme.secondary : theme.border,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.dhikrTabText,
-                    { color: selected ? theme.buttonText : theme.text },
-                    androidTextFix,
-                  ]}
-                  numberOfLines={1}
-                >
-                  {item.arabicText}
-                </Text>
-                <Text
-                  style={[
-                    styles.dhikrTabCount,
-                    {
-                      color: selected
-                        ? theme.buttonText
-                        : theme.textSecondary,
-                    },
-                  ]}
-                >
-                  {item.count}/{item.targetCount}
-                </Text>
-              </TouchableOpacity>
-            );
-          }}
-          ListFooterComponent={
-            <TouchableOpacity
-              onPress={() => setShowAddModal(true)}
-              style={[
-                styles.addChipBtn,
-                { backgroundColor: theme.card, borderColor: theme.secondary },
-              ]}
-            >
-              <Plus size={15} color={theme.secondary} />
-              <Text style={[styles.addChipText, { color: theme.secondary }, androidTextFix]}>
-                {t('add') || 'إضافة'}
-              </Text>
-            </TouchableOpacity>
-          }
-        />
+        <MoreHorizontal size={20} color="#5C4033" />
+      </TouchableOpacity>
 
-        {/* Desert Sanctuary Canvas */}
-        <TasbihSceneCanvas
-          activeDhikr={activeDhikr}
-          dhikrList={activeItems}
-          showTransliteration={settings.showTransliteration}
-          showTranslation={settings.showTranslation}
-          isArabic={isArabic}
-          onIncrement={handleIncrement}
-          onSelectDhikr={setSelectedItem}
-          onOpenPicker={() => setShowPickerModal(true)}
-          onChangeTarget={(target) => {
-            if (settings.vibrationEnabled) hapticService.trigger('select');
-            updateTasbihTarget(activeDhikr.id, target);
-          }}
-          onOpenAddModal={() => setShowAddModal(true)}
-        />
+      <View
+        style={[styles.adSlot, { bottom: tabBarSpace }]}
+        onLayout={(e) => setAdHeight(e.nativeEvent.layout.height)}
+      >
+        <AdBanner />
+      </View>
 
-        {/* Relaxing Focus Loop Audio Bar */}
-        <TasbihFocusAudioBar
-          activeDhikrAr={activeDhikr.arabicText}
-          activeDhikrEn={activeDhikr.transliteration}
-          isArabic={isArabic}
-          vibrationEnabled={settings.vibrationEnabled}
-        />
-
-        {/* Floating Action & Stats Utility Bar */}
-        <View
-          style={[
-            styles.utilityBar,
-            { backgroundColor: utilitySurface, borderColor: theme.border },
-          ]}
-        >
-          <View style={styles.utilitySide}>
-            <TouchableOpacity
-              onPress={() => {
-                const next = !settings.soundEnabled;
-                updateSettings({ soundEnabled: next });
-                if (next && settings.vibrationEnabled) hapticService.trigger('select');
-              }}
-              style={[
-                styles.utilIconBtn,
-                settings.soundEnabled && { backgroundColor: theme.primaryLight },
-              ]}
-              accessibilityLabel={t('sound') || 'الصوت'}
-            >
-              {settings.soundEnabled ? (
-                <Volume2 size={17} color={accentColor} />
-              ) : (
-                <VolumeX size={17} color={theme.textSecondary} />
-              )}
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              onPress={() => {
-                const next = !settings.vibrationEnabled;
-                updateSettings({ vibrationEnabled: next });
-                if (next) hapticService.trigger('tap');
-              }}
-              style={[
-                styles.utilIconBtn,
-                settings.vibrationEnabled && { backgroundColor: theme.primaryLight },
-              ]}
-              accessibilityLabel={t('vibration') || 'الاهتزاز'}
-            >
-              <Vibrate
-                size={17}
-                color={settings.vibrationEnabled ? accentColor : theme.textSecondary}
-              />
-            </TouchableOpacity>
-          </View>
-
-          <TouchableOpacity
-            onPress={() => router.push('/statistics')}
-            style={styles.centerStatsBtn}
+      <Modal visible={showMenu} transparent animationType="slide" onRequestClose={() => setShowMenu(false)}>
+        <View style={styles.modalBackdrop}>
+          <Pressable style={styles.menuDismiss} onPress={() => setShowMenu(false)} accessibilityLabel={t('cancel') || 'إلغاء'} />
+          <View
+            style={[
+              styles.modalCard,
+              { backgroundColor: theme.card, borderColor: theme.border, paddingBottom: insets.bottom + 18 },
+            ]}
           >
-            <Sparkles size={13} color={accentColor} />
-            <Text style={[styles.centerStatText, { color: theme.text }]}>
-              {t('today') || 'اليوم'}: {stats.todayCount}
-            </Text>
-            <Text style={{ color: theme.textSecondary }}>·</Text>
-            <Flame size={13} color="#F59E0B" />
-            <Text style={[styles.centerStatText, { color: theme.text }]}>
-              {streak} {t('days') || 'يوم'}
-            </Text>
-          </TouchableOpacity>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: theme.text }, androidTextFix]}>
+                {isArabic
+                  ? `اليوم ${stats.todayCount} · الإجمالي ${stats.totalCount} · ${streak} يوم`
+                  : `Today ${stats.todayCount} · Total ${stats.totalCount} · ${streak} days`}
+              </Text>
+              <TouchableOpacity onPress={() => setShowMenu(false)}>
+                <X size={20} color={theme.textSecondary} />
+              </TouchableOpacity>
+            </View>
 
-          <View style={styles.utilitySide}>
-            <TouchableOpacity
-              onPress={() => setShowLeaderboardModal(true)}
-              style={[styles.utilIconBtn, { backgroundColor: theme.primaryLight }]}
-              accessibilityLabel={isArabic ? 'لوحة المتصدرين' : 'Leaderboard'}
-            >
-              <Trophy size={16} color={accentColor} />
-            </TouchableOpacity>
+            <View style={styles.menuGrid}>
+              {menuActions.map(({ label, Icon, onPress, active, disabled }) => (
+                <TouchableOpacity
+                  key={label}
+                  onPress={onPress}
+                  disabled={disabled}
+                  style={[
+                    styles.menuItem,
+                    {
+                      backgroundColor: active ? theme.primaryLight : theme.cardElevated,
+                      borderColor: active ? theme.secondary : theme.border,
+                    },
+                    disabled && styles.disabledBtn,
+                  ]}
+                >
+                  <Icon size={20} color={theme.text} />
+                  <Text style={[styles.menuLabel, { color: theme.text }, androidTextFix]} numberOfLines={1}>
+                    {label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
 
-            <TouchableOpacity
-              onPress={handleDecrement}
-              disabled={activeDhikr.count <= 0}
-              style={[styles.utilIconBtn, activeDhikr.count <= 0 && styles.disabledBtn]}
-              accessibilityLabel={t('undo') || 'تراجع'}
-            >
-              <Minus size={17} color={theme.text} />
-            </TouchableOpacity>
+            <View style={styles.presetRow}>
+              {TARGET_PRESETS.map((preset) => {
+                const selected = activeDhikr.targetCount === preset;
+                return (
+                  <TouchableOpacity
+                    key={preset}
+                    onPress={() => updateTasbihTarget(activeDhikr.id, preset)}
+                    style={[
+                      styles.presetChip,
+                      {
+                        backgroundColor: selected ? theme.buttonBg : theme.cardElevated,
+                        borderColor: selected ? theme.secondary : theme.border,
+                      },
+                    ]}
+                  >
+                    <Text style={[styles.presetText, { color: selected ? theme.buttonText : theme.text }]}>{preset}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
 
-            <TouchableOpacity
-              onPress={handleReset}
-              disabled={activeDhikr.count <= 0}
-              style={[styles.utilIconBtn, activeDhikr.count <= 0 && styles.disabledBtn]}
-              accessibilityLabel={t('reset') || 'تصفير'}
-            >
-              <RotateCcw size={16} color={theme.text} />
-            </TouchableOpacity>
+            <TasbihFocusAudioBar
+              activeDhikrAr={activeDhikr.arabicText}
+              activeDhikrEn={activeDhikr.transliteration}
+              isArabic={isArabic}
+              vibrationEnabled={settings.vibrationEnabled}
+            />
           </View>
         </View>
-
-        <AdBanner />
-      </ScrollView>
+      </Modal>
 
       {/* Dhikr Quick Picker Modal */}
       <Modal
@@ -651,7 +533,7 @@ export default function TasbihScreen() {
         localTodayCount={stats.todayCount}
         localStreak={streak}
       />
-    </ThemedBackground>
+    </View>
   );
 }
 
@@ -661,91 +543,35 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerIconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  scrollContent: {
-    paddingHorizontal: 12,
-    paddingTop: 10,
-    gap: 12,
-  },
-  chipsRow: {
-    gap: 8,
-    paddingHorizontal: 2,
-  },
-  dhikrTabPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 14,
-    borderWidth: 1,
-  },
-  dhikrTabText: {
-    fontSize: 13,
-    fontWeight: '700',
-    maxWidth: 150,
-  },
-  dhikrTabCount: {
-    fontSize: 11,
-    fontWeight: '700',
-    fontVariant: ['tabular-nums'],
-  },
-  addChipBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderStyle: 'dashed',
-  },
-  addChipText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  utilityBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderRadius: 18,
-    borderWidth: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
-  },
-  utilitySide: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  utilIconBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   disabledBtn: {
     opacity: 0.35,
   },
-  centerStatsBtn: {
-    flexDirection: 'row',
+  screen: { flex: 1 },
+  menuBtn: {
+    position: 'absolute',
+    left: 12,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 8,
-    paddingVertical: 6,
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 249, 240, 0.75)',
+    borderWidth: 1,
+    borderColor: '#D5B7A2',
   },
-  centerStatText: {
-    fontSize: 12,
-    fontWeight: '800',
-    fontVariant: ['tabular-nums'],
+  adSlot: { position: 'absolute', left: 0, right: 0 },
+  menuDismiss: { flex: 1 },
+  menuGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  menuItem: {
+    width: '23%',
+    flexGrow: 1,
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 12,
+    borderRadius: 14,
+    borderWidth: 1,
   },
+  menuLabel: { fontSize: 11, fontWeight: '700' },
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.6)',

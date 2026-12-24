@@ -14,12 +14,14 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@expo-google-fonts/amiri": "^0.4.1",
+    "@expo-google-fonts/montserrat": "^0.4.2",
     "@expo/ngrok": "^4.1.0",
     "@expo/vector-icons": "15.1.1",
     "@nkzw/create-context-hook": "1.1.0",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-google-signin/google-signin": "16.2.0",
-    "@rork-ai/toolkit-sdk": "0.4.9",
+    "@rork-ai/toolkit-sdk": "^0.4.9",
     "@supabase/supabase-js": "2.118.0",
     "@tanstack/react-query": "5.105.0",
     "expo": "~58.0.23",
