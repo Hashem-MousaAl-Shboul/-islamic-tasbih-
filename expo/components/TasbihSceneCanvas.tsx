@@ -1,6 +1,8 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View, type LayoutChangeEvent, type TextStyle } from 'react-native';
 import Svg, { Circle, Defs, Ellipse, G, Line, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
+import { Minus, RotateCcw, Vibrate, VibrateOff } from 'lucide-react-native';
+import { useTheme } from '@/theme/ThemeProvider';
 import { useFonts } from 'expo-font';
 import { Amiri_700Bold } from '@expo-google-fonts/amiri/700Bold';
 import { Montserrat_500Medium } from '@expo-google-fonts/montserrat/500Medium';
@@ -8,18 +10,39 @@ import { Montserrat_700Bold } from '@expo-google-fonts/montserrat/700Bold';
 import type { TasbihItem } from '@/hooks/useTasbihStore';
 
 interface TasbihSceneCanvasProps {
-  activeDhikr: TasbihItem;
+  /** New API (web TasbihPage) */
+  dhikr?: TasbihItem;
+  onTap?: () => void;
+  onSelectTargetCount?: (targetCount: number) => void;
+  hasSideRail?: boolean;
+  characterId?: string;
+  vibrationEnabled?: boolean;
+  onToggleVibration?: () => void;
+  onDecrement?: () => void;
+  onReset?: () => void;
+  /** Legacy API */
+  activeDhikr?: TasbihItem;
+  onIncrement?: () => void;
+  onOpenPicker?: () => void;
   showTransliteration?: boolean;
   showTranslation?: boolean;
   isArabic?: boolean;
-  topInset: number;
-  bottomInset: number;
-  onIncrement: () => void;
-  onOpenPicker: () => void;
+  topInset?: number;
+  bottomInset?: number;
 }
 
-const INK = '#371C0D';
-const RUST = '#A9481C';
+const TARGET_PRESETS = [33, 99, 100] as const;
+
+function getCategoryLabel(dhikr: TasbihItem): string {
+  const tr = dhikr.transliteration.toLowerCase();
+  if (tr.includes('astaghfir') || dhikr.arabicText.includes('أستغفر')) return 'ISTIGHFAR';
+  if (tr.includes('subhan') || dhikr.arabicText.includes('سبحان')) return 'TASBIH';
+  if (tr.includes('alhamd') || dhikr.arabicText.includes('الحمد')) return 'TAHMID';
+  if (tr.includes('akbar') || dhikr.arabicText.includes('أكبر')) return 'TAKBIR';
+  if (tr.includes('ilaha') || dhikr.arabicText.includes('إله')) return 'TAHLIL';
+  return 'DHIKR';
+}
+
 
 /** كومة كرات الذنوب بإحداثيات التصميم (720×1242)، من الأسفل إلى الأعلى. */
 const BALLS = [17, 16, 15, 15, 14, 13, 12, 11, 8].flatMap((n, row) =>
@@ -30,16 +53,22 @@ const BEADS = Array.from({ length: 9 }, (_, i) => ({ x: -20 + i * 37.4, y: 396 +
 
 const STONES = [[6, 36], [20, 28], [30, 40], [42, 52], [63, 44], [70, 24], [83, 70], [48, 72]].map(([x = 0, dy = 0]) => ({ px: x / 100, dy }));
 
-export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
-  activeDhikr,
-  showTransliteration = true,
-  showTranslation = true,
-  isArabic = true,
-  topInset,
-  bottomInset,
-  onIncrement,
-  onOpenPicker,
-}: TasbihSceneCanvasProps) {
+export const TasbihSceneCanvas = memo(function TasbihSceneCanvas(props: TasbihSceneCanvasProps) {
+  const activeDhikr = (props.dhikr ?? props.activeDhikr) as TasbihItem;
+  const onIncrement = props.onTap ?? props.onIncrement;
+  const onOpenPicker = props.onOpenPicker;
+  const showTransliteration = props.showTransliteration ?? true;
+  const showTranslation = props.showTranslation ?? true;
+  const isArabic = props.isArabic ?? true;
+  const topInset = props.topInset ?? 0;
+  const bottomInset = props.bottomInset ?? 0;
+  const hasSideRail = props.hasSideRail ?? false;
+  const theme = useTheme();
+  const palette = theme.isGolden
+    ? { ink: '#FFF7DF', sub: '#D6C494', rust: '#FFD166', pillBg: 'rgba(26,22,12,0.68)', pillBorder: 'rgba(245,196,81,0.45)', pillText: '#E6D39A', sky: ['#090805', '#141008', '#23190B', '#2E200E'], groundTop: '#3C2A10', groundBot: '#181005', horizon: '#4A3416', figure: '#F2CC79', ringBg: '#1E180B' }
+    : theme.isDarkLike
+      ? { ink: '#FFF9F0', sub: '#B9C3BD', rust: '#E89B6C', pillBg: 'rgba(18,25,42,0.68)', pillBorder: 'rgba(212,168,83,0.42)', pillText: '#CBD5E1', sky: ['#0A101E', '#111B33', '#1C2B4D', '#24355B'], groundTop: '#21304F', groundBot: '#0E1424', horizon: '#2A3E68', figure: '#F2E5D5', ringBg: '#192238' }
+      : { ink: '#371C0D', sub: '#6B3D26', rust: '#A9481C', pillBg: 'rgba(255,249,240,0.75)', pillBorder: '#D5B7A2', pillText: '#5C4033', sky: ['#FDEFDF', '#FBD9B5', '#F3B682', '#E69A61'], groundTop: '#D9874D', groundBot: '#A95A27', horizon: '#DF8F55', figure: '#371C0D', ringBg: '#FBF0E2' };
   const [fontsLoaded] = useFonts({ Amiri_700Bold, Montserrat_500Medium, Montserrat_700Bold });
   const [size, setSize] = useState({ w: 0, h: 0 });
 
@@ -79,8 +108,9 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
 
   const { w, h } = size;
   const usable = Math.max(1, h - topInset - bottomInset);
-  const s = Math.min(w / 720, usable / 1215);
-  const ox = (w - 720 * s) / 2;
+  const designW = hasSideRail && w >= 1024 ? w - 380 : w;
+  const s = Math.min(designW / 720, usable / 1215);
+  const ox = (designW - 720 * s) / 2;
   const oy = topInset + (usable - 1215 * s) / 2;
   const X = (v: number) => ox + v * s;
   const Y = (v: number) => oy + v * s;
@@ -91,7 +121,7 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
   const medium = font('Montserrat_500Medium');
 
   const isIstighfar = /[أا]ستغفر/.test(activeDhikr.arabicText.replace(/[\u064B-\u065F\u0670]/g, ''));
-  const title = (isArabic ? activeDhikr.arabicText : activeDhikr.transliteration).toUpperCase();
+  const title = isArabic ? activeDhikr.arabicText : getCategoryLabel(activeDhikr);
 
   // يستقيم ظهر الرجل قليلاً كلما خفّ الحمل
   const lift = Math.round(progress * 26);
@@ -116,14 +146,14 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
           <Svg width={w} height={h} style={StyleSheet.absoluteFill}>
             <Defs>
               <LinearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor="#FDEFDF" />
-                <Stop offset="0.3" stopColor="#FBD9B5" />
-                <Stop offset="0.65" stopColor="#F3B682" />
-                <Stop offset="1" stopColor="#E69A61" />
+                <Stop offset="0" stopColor={palette.sky[0]} />
+                <Stop offset="0.3" stopColor={palette.sky[1]} />
+                <Stop offset="0.65" stopColor={palette.sky[2]} />
+                <Stop offset="1" stopColor={palette.sky[3]} />
               </LinearGradient>
               <LinearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor="#D9874D" />
-                <Stop offset="1" stopColor="#A95A27" />
+                <Stop offset="0" stopColor={palette.groundTop} />
+                <Stop offset="1" stopColor={palette.groundBot} />
               </LinearGradient>
               <RadialGradient id="glow" cx="50%" cy="50%" r="50%">
                 <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.75" />
@@ -139,15 +169,15 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
             />
             <Path
               d={`M0,${horizon - 45 * s} Q${w * 0.18},${horizon - 38 * s} ${w * 0.4},${horizon - 18 * s} T${w * 0.78},${horizon - 70 * s} Q${w * 0.9},${horizon - 58 * s} ${w},${horizon - 45 * s} L${w},${horizon} L0,${horizon} Z`}
-              fill="#DF8F55"
+              fill={palette.horizon}
               opacity={0.85}
             />
             <Rect y={horizon} width={w} height={Math.max(0, h - horizon)} fill="url(#ground)" />
             {Array.from({ length: Math.ceil(w / tuft) }, (_, i) => (
-              <Line key={i} x1={i * tuft + 3} y1={horizon + 3} x2={i * tuft + 3 + ((i % 3) - 1) * 3} y2={horizon - (7 + (i % 4) * 3) * s} stroke="#A85C2B" strokeWidth={1} opacity={0.6} />
+              <Line key={i} x1={i * tuft + 3} y1={horizon + 3} x2={i * tuft + 3 + ((i % 3) - 1) * 3} y2={horizon - (7 + (i % 4) * 3) * s} stroke={palette.sub} strokeWidth={1} opacity={0.6} />
             ))}
             {STONES.map(({ px, dy }, i) => (
-              <Ellipse key={i} cx={w * px} cy={horizon + dy * s} rx={9 * s} ry={3.5 * s} fill="#9C4F20" opacity={0.35} />
+              <Ellipse key={i} cx={w * px} cy={horizon + dy * s} rx={9 * s} ry={3.5 * s} fill={palette.sub} opacity={0.35} />
             ))}
           </Svg>
 
@@ -172,10 +202,20 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
             <Path d={`M392,${956 - lift} L432,${985 - lift} L478,${942 - lift}`} stroke="#6E4930" strokeWidth={13} fill="none" strokeLinecap="round" strokeLinejoin="round" />
             <G transform={`translate(0 ${-lift})`}>
               {balls}
-              <Path d="M217,890 Q360,912 503,890 C497,925 440,947 360,947 C280,947 223,925 217,890 Z" fill="url(#bowl)" stroke="#3D2314" strokeWidth={2} />
-              <Path d="M217,890 Q360,912 503,890" stroke="#E2B58E" strokeWidth={3.5} fill="none" />
-              <Path d="M354,945 L400,955 L476,940" stroke={INK} strokeWidth={14} fill="none" strokeLinecap="round" strokeLinejoin="round" />
-              <Circle cx={510} cy={947} r={27} fill={INK} />
+              {progress >= 1 ? (
+                <G>
+                  {[[300, 850], [360, 820], [420, 850], [330, 880], [395, 880]].map(([sx = 300, sy = 850], i) => (
+                    <Path key={i} d={`M${sx},${sy - 16} L${sx + 4},${sy - 4} L${sx + 16},${sy} L${sx + 4},${sy + 4} L${sx},${sy + 16} L${sx - 4},${sy + 4} L${sx - 16},${sy} L${sx - 4},${sy - 4} Z`} fill={palette.rust} opacity={0.9} />
+                  ))}
+                </G>
+              ) : (
+                <G>
+                  <Path d="M217,890 Q360,912 503,890 C497,925 440,947 360,947 C280,947 223,925 217,890 Z" fill="url(#bowl)" stroke="#3D2314" strokeWidth={2} />
+                  <Path d="M217,890 Q360,912 503,890" stroke="#E2B58E" strokeWidth={3.5} fill="none" />
+                </G>
+              )}
+              <Path d="M354,945 L400,955 L476,940" stroke={palette.ink} strokeWidth={14} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+              <Circle cx={510} cy={947} r={27} fill={palette.ink} />
               <Path
                 d={progress >= 1 ? 'M511,936 q7,-7 14,-2 M516,954 q9,9 18,-3' : 'M513,938 L527,930 M517,961 q7,-9 16,-3'}
                 stroke="#FBE3CB"
@@ -185,7 +225,7 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
               />
               <Circle cx={519} cy={944} r={2.8} fill="#FBE3CB" />
             </G>
-            <Path d={`M355,${950 - lift} L331,${974 - lift} L388,1029 L352,1099`} stroke={INK} strokeWidth={16} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            <Path d={`M355,${950 - lift} L331,${974 - lift} L388,1029 L352,1099`} stroke={palette.ink} strokeWidth={16} fill="none" strokeLinecap="round" strokeLinejoin="round" />
           </Svg>
 
           {/* المسبحة */}
@@ -229,22 +269,22 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
           />
 
           <View style={[center(95, 175), { paddingHorizontal: 30 * s }]}>
-            <Text numberOfLines={2} adjustsFontSizeToFit style={[font('Amiri_700Bold'), styles.ink, { fontSize: 76 * s, lineHeight: 140 * s }]}>
+            <Text numberOfLines={2} adjustsFontSizeToFit style={[font('Amiri_700Bold'), styles.ink, { fontSize: 76 * s, lineHeight: 140 * s, color: palette.ink }]}>
               {activeDhikr.arabicText}
             </Text>
           </View>
 
           <View style={center(303, 90)}>
             {showTransliteration && (
-              <Text numberOfLines={1} adjustsFontSizeToFit style={[bold, styles.ink, { fontSize: 40 * s, paddingHorizontal: 24 * s }]}>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={[bold, styles.ink, { fontSize: 40 * s, paddingHorizontal: 24 * s, color: palette.ink }]}>
                 {activeDhikr.transliteration}
               </Text>
             )}
             {showTranslation && (
-              <Text numberOfLines={1} adjustsFontSizeToFit style={[medium, styles.sub, { fontSize: 20 * s, textAlign: 'center', paddingHorizontal: 30 * s }]}>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={[medium, styles.sub, { fontSize: 20 * s, textAlign: 'center', paddingHorizontal: 30 * s, color: palette.sub }]}>
                 {activeDhikr.translation.split(/(Allah)/).map((part, i) =>
                   part === 'Allah' ? (
-                    <Text key={i} style={[bold, { color: RUST }]}>{part}</Text>
+                    <Text key={i} style={[bold, { color: palette.rust }]}>{part}</Text>
                   ) : (
                     part
                   ),
@@ -254,18 +294,32 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
           </View>
 
           <View style={{ position: 'absolute', left: X(47), top: Y(568), width: 340 * s, alignItems: 'flex-start' }}>
-            <Text style={[bold, styles.ink, styles.start, { fontSize: 28 * s, lineHeight: 34 * s, width: 230 * s }]}>
-              {count >= target ? (isArabic ? 'خفّ حملك' : 'Load lifted') : isArabic ? 'خفّف حملك' : 'Lighten your load'}
+            <Text style={[bold, styles.ink, styles.start, { fontSize: 28 * s, lineHeight: 34 * s, width: 230 * s, color: progress >= 1 ? palette.rust : palette.ink }]}>
+              {count >= target
+                ? isArabic
+                  ? 'تقبل الله منا ومنكم'
+                  : 'تقبل الله منا\nومنكم'
+                : isArabic
+                  ? 'خفّف\nحِملك'
+                  : 'Lighten your\nload'}
             </Text>
-            <Text style={[medium, styles.sub, styles.start, { fontSize: 17 * s, lineHeight: 24 * s, marginTop: 10 * s, width: 180 * s }]}>
-              {isArabic
-                ? `كل ${isIstighfar ? 'استغفار' : 'ذكر'} يُسقط عنك ذنباً`
-                : `every ${isIstighfar ? 'istighfar' : 'dhikr'} knocks a sin away`}
+            <Text style={[medium, styles.sub, styles.start, { fontSize: 17 * s, lineHeight: 24 * s, marginTop: 10 * s, width: 180 * s, color: palette.sub }]}>
+              {count >= target
+                ? isArabic
+                  ? 'أتممت الذكر بفضل الله\nوخفّ حِملك مطمئناً'
+                  : 'May Allah accept\nYour load is lightened'
+                : isArabic
+                  ? isIstighfar
+                    ? 'كل استغفارٍ\nيحطّ عنك وزراً'
+                    : 'كل تسبيحةٍ\nتحطّ عنك وزراً'
+                  : isIstighfar
+                    ? 'every istighfar\nknocks a sin away'
+                    : 'every dhikr\nknocks a sin away'}
             </Text>
           </View>
 
           <Animated.View
-            style={[styles.ring, { left: X(512), top: Y(561), width: 124 * s, height: 124 * s, borderRadius: 62 * s, borderWidth: 2.5 * s, transform: [{ scale: pop }] }]}
+            style={[styles.ring, { left: X(512), top: Y(561), width: 124 * s, height: 124 * s, borderRadius: 62 * s, borderWidth: 2.5 * s, borderColor: palette.ink, backgroundColor: palette.ringBg, transform: [{ scale: pop }] }]}
           >
             <Svg width={119 * s} height={119 * s} viewBox="0 0 119 119" style={StyleSheet.absoluteFill}>
               <Circle cx={59.5} cy={59.5} r={49} stroke="#E4D2C0" strokeWidth={6} fill="none" />
@@ -274,7 +328,7 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
                   cx={59.5}
                   cy={59.5}
                   r={49}
-                  stroke={RUST}
+                  stroke={palette.rust}
                   strokeWidth={6}
                   fill="none"
                   strokeDasharray={`${2 * Math.PI * 49}`}
@@ -283,20 +337,56 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
                 />
               )}
             </Svg>
-            <Text style={[bold, styles.ink, { fontSize: 38 * s, lineHeight: 44 * s }]}>{count}</Text>
+            <Text style={[bold, styles.ink, { fontSize: 38 * s, lineHeight: 44 * s, color: palette.ink }]}>{count}</Text>
             <Text style={[medium, styles.sub, { fontSize: 13 * s }]}>/ {target}</Text>
           </Animated.View>
 
-          <View style={center(899 - lift, 34)}>
-            <Text style={[bold, styles.bowlText, { fontSize: 24 * s, letterSpacing: isArabic ? 0 : 6 * s }]}>
-              {isArabic ? 'الذنوب' : 'SINS'}
-            </Text>
-          </View>
+          {progress < 1 && (
+            <View style={center(899 - lift, 34)}>
+              <Text style={[bold, styles.bowlText, { fontSize: 24 * s, letterSpacing: isArabic ? 0 : 6 * s }]}>
+                {isArabic ? 'الذنوب' : 'SINS'}
+              </Text>
+            </View>
+          )}
 
-          <View style={center(1174, 34)}>
+          <View style={{ position: 'absolute', left: 0, right: 0, bottom: bottomInset + 6, alignItems: 'center', gap: 6 * s }}>
             <Text style={[bold, styles.road, { fontSize: 17 * s, letterSpacing: isArabic ? 0 : 8 * s }]}>
               {isArabic ? 'الطريق إلى الجنة' : 'road to jannah'}
             </Text>
+            {(props.onSelectTargetCount || props.onToggleVibration || props.onDecrement || props.onReset) && (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 6, paddingVertical: 3, borderRadius: 999, backgroundColor: palette.pillBg, borderWidth: 1, borderColor: palette.pillBorder }}>
+                {props.onSelectTargetCount &&
+                  TARGET_PRESETS.map((preset) => {
+                    const activePreset = target === preset;
+                    return (
+                      <Pressable
+                        key={preset}
+                        onPress={() => props.onSelectTargetCount?.(preset)}
+                        accessibilityRole="button"
+                        accessibilityState={{ selected: activePreset }}
+                        style={{ minWidth: 30, height: 26, paddingHorizontal: 7, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: activePreset ? palette.rust : 'transparent' }}
+                      >
+                        <Text style={[bold, { fontSize: 11, color: activePreset ? '#FFFDF9' : palette.pillText }]}>{preset}</Text>
+                      </Pressable>
+                    );
+                  })}
+                {props.onToggleVibration && (
+                  <Pressable onPress={props.onToggleVibration} hitSlop={6} accessibilityRole="button" accessibilityLabel={isArabic ? 'الاهتزاز' : 'Vibration'} style={{ width: 30, height: 26, alignItems: 'center', justifyContent: 'center' }}>
+                    {props.vibrationEnabled ? <Vibrate size={14} color={palette.rust} /> : <VibrateOff size={14} color={palette.pillText} />}
+                  </Pressable>
+                )}
+                {props.onDecrement && (
+                  <Pressable onPress={props.onDecrement} disabled={count <= 0} hitSlop={6} accessibilityRole="button" accessibilityLabel={isArabic ? 'تراجع' : 'Undo'} style={{ width: 30, height: 26, alignItems: 'center', justifyContent: 'center', opacity: count <= 0 ? 0.3 : 1 }}>
+                    <Minus size={14} color={palette.ink} />
+                  </Pressable>
+                )}
+                {props.onReset && (
+                  <Pressable onPress={props.onReset} disabled={count <= 0} hitSlop={6} accessibilityRole="button" accessibilityLabel={isArabic ? 'تصفير' : 'Reset'} style={{ width: 30, height: 26, alignItems: 'center', justifyContent: 'center', opacity: count <= 0 ? 0.3 : 1 }}>
+                    <RotateCcw size={13} color={palette.ink} />
+                  </Pressable>
+                )}
+              </View>
+            )}
           </View>
 
           {/* طبقة اللمس: أي مكان في الشاشة يعدّ */}
@@ -307,20 +397,20 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
             accessibilityLabel={`${activeDhikr.arabicText} ${count} / ${target}`}
           />
 
-          <View style={center(42, 46)} pointerEvents="box-none">
+          <View style={center(42, 46)} pointerEvents={onOpenPicker ? 'box-none' : 'none'}>
             <Pressable
               onPress={onOpenPicker}
               hitSlop={8}
               accessibilityRole="button"
               accessibilityLabel={isArabic ? 'اختر الذكر' : 'Select dhikr'}
-              style={[styles.pill, { height: 44 * s, borderRadius: 22 * s, paddingHorizontal: 22 * s, maxWidth: 440 * s }]}
+              style={[styles.pill, { height: 44 * s, borderRadius: 22 * s, paddingHorizontal: 22 * s, maxWidth: 440 * s, backgroundColor: palette.pillBg, borderColor: palette.pillBorder }]}
             >
-              <Text numberOfLines={1} style={[bold, styles.pillText, { fontSize: 18 * s, letterSpacing: isArabic ? 0 : 3.5 * s }]}>
+              <Text numberOfLines={1} style={[bold, styles.pillText, { fontSize: 18 * s, letterSpacing: isArabic ? 0 : 3.5 * s, color: palette.pillText }]}>
                 {title}
               </Text>
-              <Text style={[bold, styles.pillText, { fontSize: 18 * s, letterSpacing: 3 * s, flexShrink: 0 }]}>
+              <Text style={[bold, styles.pillText, { fontSize: 18 * s, letterSpacing: 3 * s, flexShrink: 0, color: palette.pillText }]}>
                 {' · '}
-                <Text style={{ color: RUST }}>{count}</Text> / {target}
+                <Text style={{ color: palette.rust }}>{count}</Text> / {target}
               </Text>
             </Pressable>
           </View>
@@ -340,7 +430,7 @@ const styles = StyleSheet.create({
     borderColor: '#D5B7A2',
   },
   pillText: { color: '#5C4033', flexShrink: 1 },
-  ink: { color: INK, textAlign: 'center', includeFontPadding: false },
+  ink: { color: '#371C0D', textAlign: 'center', includeFontPadding: false },
   sub: { color: '#6B3D26', includeFontPadding: false },
   start: { textAlign: 'left' },
   ring: {

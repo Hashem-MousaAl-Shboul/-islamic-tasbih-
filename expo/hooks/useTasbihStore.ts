@@ -84,7 +84,7 @@ interface TasbihStore {
   dailyHistory: DailyHistoryEntry[];
   selectedItemId: string;
   isLoading: boolean;
-  addCustomTasbih: (tasbih: Omit<TasbihItem, 'id' | 'count' | 'isCompleted' | 'totalCompletions'>) => void;
+  addCustomTasbih: (tasbih: Omit<TasbihItem, 'id' | 'count' | 'isCompleted' | 'totalCompletions'>) => string;
   updateTasbihCount: (id: string, increment?: boolean) => void;
   updateTasbihTarget: (id: string, targetCount: number, resetCount?: boolean) => void;
   resetTasbih: (id: string) => void;
@@ -337,6 +337,7 @@ export const [TasbihProvider, useTasbihStore] = createContextHook<TasbihStore>((
       totalCompletions: 0,
     };
     setTasbihItems(prev => [...prev, newTasbih]);
+    return newTasbih.id;
   }, []);
 
   const updateTasbihCount = useCallback((id: string, increment: boolean = true) => {
