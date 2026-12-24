@@ -1,28 +1,23 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Image,
-  Modal,
   Platform,
   ScrollView,
   StyleSheet,
   Switch,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import Constants from 'expo-constants';
-import * as Clipboard from 'expo-clipboard';
 import {
   BarChart3,
   Bell,
   ChevronLeft,
   Compass,
-  Crown,
-  Download,
   FileText,
   Globe,
   Info,
@@ -39,16 +34,14 @@ import {
   Sunrise,
   Sunset,
   Trash2,
-  Upload,
   User,
   Vibrate,
   Volume2,
-  X,
 } from 'lucide-react-native';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useTasbihStore, type BackgroundThemeKey } from '@/hooks/useTasbihStore';
 import { useAuthStore } from '@/hooks/useAuthStore';
-import { useNotifications, sendTestNotification } from '@/hooks/useNotifications';
+import { useNotifications } from '@/hooks/useNotifications';
 import { useTheme, type ColorThemeKey, type ThemeMode } from '@/theme/ThemeProvider';
 import { UnifiedHeader } from '@/components/UnifiedHeader';
 import { ThemedBackground } from '@/components/ThemedBackground';
@@ -68,12 +61,9 @@ export default function SettingsScreen() {
   const isArabic = currentLanguage === 'ar' || currentLanguage === 'ur';
 
   const {
-    tasbihItems,
     settings,
-    dailyHistory,
     updateSettings,
     resetAllData,
-    importBackupData,
   } = useTasbihStore();
   const { user, profile, logout } = useAuthStore();
   const isAuthenticated = Boolean(user);
@@ -87,8 +77,6 @@ export default function SettingsScreen() {
   const [showLanguagePicker, setShowLanguagePicker] = useState(false);
   const [showColorPicker, setShowColorPicker] = useState(false);
   const [showCompassPicker, setShowCompassPicker] = useState(false);
-  const [showImportModal, setShowImportModal] = useState(false);
-  const [importText, setImportText] = useState('');
   const [notifLoading, setNotifLoading] = useState(false);
 
   const displayName =
@@ -118,6 +106,11 @@ export default function SettingsScreen() {
     [settings.vibrationEnabled, updateSettings]
   );
 
+  // حُذف نمط «ذهبي فاخر»: من كان يستخدمه ينتقل تلقائياً إلى النمط الفاتح
+  useEffect(() => {
+    if (settings.theme === 'golden') updateSettings({ theme: 'light' });
+  }, [settings.theme, updateSettings]);
+
   const handleToggleNotifs = async () => {
     if (notifLoading) return;
     setNotifLoading(true);
@@ -125,50 +118,6 @@ export default function SettingsScreen() {
       await toggleNotifications(!settings.notificationsEnabled);
     } finally {
       setNotifLoading(false);
-    }
-  };
-
-  const handleExportBackup = async () => {
-    const payload = JSON.stringify(
-      {
-        exportedAt: new Date().toISOString(),
-        version: appVersion,
-        settings,
-        tasbihItems,
-        dailyHistory,
-      },
-      null,
-      2
-    );
-    await Clipboard.setStringAsync(payload);
-    Alert.alert(
-      isArabic ? 'تم النسخ' : 'Backup Copied',
-      isArabic
-        ? 'تم نسخ بيانات النسخة الاحتياطية إلى الحافظة بنجاح'
-        : 'Backup JSON has been copied to your clipboard.'
-    );
-  };
-
-  const handleImportBackup = () => {
-    try {
-      const parsed = JSON.parse(importText) as {
-        settings?: Partial<typeof settings>;
-        tasbihItems?: typeof tasbihItems;
-        dailyHistory?: typeof dailyHistory;
-      };
-      if (!parsed || typeof parsed !== 'object') throw new Error('Invalid');
-      importBackupData(parsed);
-      setImportText('');
-      setShowImportModal(false);
-      Alert.alert(
-        isArabic ? 'تمت الاستعادة' : 'Restored',
-        isArabic ? 'تمت استعادة النسخة الاحتياطية بنجاح' : 'Backup restored successfully.'
-      );
-    } catch {
-      Alert.alert(
-        t('error') || 'خطأ',
-        isArabic ? 'تنسيق JSON غير صالح' : 'Invalid backup JSON format'
-      );
     }
   };
 
@@ -268,7 +217,7 @@ export default function SettingsScreen() {
           </View>
         </View>
 
-        {/* Appearance: 3 Theme Cards (Light / Dark / Golden) */}
+        {/* Appearance: 2 Theme Cards (Light / Dark) */}
         <Text style={[styles.sectionHeader, { color: theme.textSecondary }, androidTextFix]}>
           {t('appearance') || 'المظهر والسمات'}
         </Text>
@@ -299,14 +248,6 @@ export default function SettingsScreen() {
                   icon: Moon,
                   bg: '#1B1F2E',
                   fg: '#FFFFFF',
-                },
-                {
-                  id: 'golden' as ThemeMode,
-                  labelAr: 'ذهبي فاخر',
-                  labelEn: 'Golden',
-                  icon: Crown,
-                  bg: '#1A160C',
-                  fg: '#F5C451',
                 },
               ] as const
             ).map((opt) => {
@@ -544,27 +485,15 @@ export default function SettingsScreen() {
                     />
                   </View>
 
-                  <TouchableOpacity
-                    onPress={() => void sendTestNotification()}
-                    style={[styles.navRow, { borderTopColor: theme.border }]}
-                  >
-                    <View style={styles.navLeft}>
-                      <Bell size={18} color={accent} />
-                      <Text style={[styles.navLabel, { color: theme.text }]}>
-                        {t('sendTestNotification') || 'إرسال إشعار تجريبي'}
-                      </Text>
-                    </View>
-                    <ChevronLeft size={18} color={theme.textSecondary} />
-                  </TouchableOpacity>
                 </>
               )}
             </>
           )}
         </View>
 
-        {/* Backup & Data */}
+        {/* Data */}
         <Text style={[styles.sectionHeader, { color: theme.textSecondary }, androidTextFix]}>
-          {isArabic ? 'النسخ الاحتياطي والبيانات' : 'Backup & Data'}
+          {isArabic ? 'البيانات' : 'Data'}
         </Text>
         <View
           style={[
@@ -572,28 +501,7 @@ export default function SettingsScreen() {
             { backgroundColor: theme.card, borderColor: theme.border },
           ]}
         >
-          <TouchableOpacity onPress={() => void handleExportBackup()} style={styles.navRowNoBorder}>
-            <View style={styles.navLeft}>
-              <Download size={18} color="#2D8B6F" />
-              <Text style={[styles.navLabel, { color: theme.text }, androidTextFix]}>
-                {isArabic ? 'نسخ احتياطي للبيانات (حافظة)' : 'Export Backup to Clipboard'}
-              </Text>
-            </View>
-            <ChevronLeft size={18} color={theme.textSecondary} />
-          </TouchableOpacity>
 
-          <TouchableOpacity
-            onPress={() => setShowImportModal(true)}
-            style={[styles.navRow, { borderTopColor: theme.border }]}
-          >
-            <View style={styles.navLeft}>
-              <Upload size={18} color="#3777A8" />
-              <Text style={[styles.navLabel, { color: theme.text }, androidTextFix]}>
-                {isArabic ? 'استعادة نسخة احتياطية' : 'Restore Backup JSON'}
-              </Text>
-            </View>
-            <ChevronLeft size={18} color={theme.textSecondary} />
-          </TouchableOpacity>
 
           <TouchableOpacity
             onPress={handleResetAll}
@@ -701,43 +609,6 @@ export default function SettingsScreen() {
       />
       <CompassStylePicker visible={showCompassPicker} onClose={() => setShowCompassPicker(false)} />
 
-      {/* Import Backup Modal */}
-      <Modal
-        visible={showImportModal}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setShowImportModal(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: theme.text }]}>
-                {isArabic ? 'استعادة نسخة احتياطية' : 'Restore Backup JSON'}
-              </Text>
-              <TouchableOpacity onPress={() => setShowImportModal(false)}>
-                <X size={20} color={theme.textSecondary} />
-              </TouchableOpacity>
-            </View>
-            <TextInput
-              value={importText}
-              onChangeText={setImportText}
-              multiline
-              numberOfLines={6}
-              placeholder='{"settings": ..., "tasbihItems": ...}'
-              placeholderTextColor={theme.textSecondary}
-              style={[styles.jsonArea, { borderColor: theme.border, color: theme.text }]}
-            />
-            <TouchableOpacity
-              onPress={handleImportBackup}
-              style={[styles.restoreBtn, { backgroundColor: theme.buttonBg }]}
-            >
-              <Text style={{ color: theme.buttonText, fontSize: 14, fontWeight: '800' }}>
-                {isArabic ? 'استعادة البيانات' : 'Restore Data'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
     </ThemedBackground>
   );
 }
