@@ -153,19 +153,7 @@ export default function SettingsScreen() {
 
   return (
     <ThemedBackground testID="settings-screen">
-      <UnifiedHeader
-        title={t('settings') || 'الإعدادات'}
-        rightAction={
-          <TouchableOpacity
-            disabled={isAuthenticated}
-            onPress={() => router.push('/(auth)/sign-in')}
-            accessibilityLabel={isAuthenticated ? displayName : isArabic ? 'تسجيل الدخول' : 'Sign In'}
-            testID="settings-header-avatar"
-          >
-            <UserAvatar uri={photoURL} size={38} color={accent} background={theme.primaryLight} />
-          </TouchableOpacity>
-        }
-      />
+      <UnifiedHeader title={t('settings') || 'الإعدادات'} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}

@@ -19,6 +19,8 @@ import * as Haptics from 'expo-haptics';
 import { Colors } from '@/constants/colors';
 import { useTheme } from '@/theme/ThemeProvider';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
+import { useAuthStore } from '@/hooks/useAuthStore';
+import UserAvatar from '@/components/UserAvatar';
 import { androidTextFix } from '@/utils/androidOptimizations';
 
 function MinaretIcon({ size = 20, color = '#FFFFFF' }: { size?: number; color?: string }) {
@@ -80,6 +82,13 @@ export const OptimizedTabBar = memo(function OptimizedTabBar({
   const theme = useTheme();
   const { currentLanguage } = useLanguageStore();
   const isArabic = currentLanguage === 'ar' || currentLanguage === 'ur';
+  const { user, profile } = useAuthStore();
+  const photoURL =
+    profile?.photoURL ||
+    (user?.user_metadata?.avatar_url as string | undefined) ||
+    (user?.user_metadata?.picture as string | undefined) ||
+    null;
+  const isAuthenticated = Boolean(user);
 
   const isGolden = theme.mode === 'golden';
   const isDark = theme.mode === 'dark';
@@ -126,7 +135,22 @@ export const OptimizedTabBar = memo(function OptimizedTabBar({
         return <BookOpen size={20} color={color} />;
       case 'adhkar':
         return <Heart size={20} color={color} />;
-      case 'settings':
+      case 'settings': {
+        // صورة المستخدم تحل محل أيقونة الإعدادات بعد تسجيل الدخول
+        if (isAuthenticated) {
+          return (
+            <View
+              style={[
+                styles.avatarRing,
+                { borderColor: color, opacity: photoURL ? 1 : 0.9 },
+              ]}
+            >
+              <UserAvatar uri={photoURL} size={24} color={color} background={activePillBg} />
+            </View>
+          );
+        }
+        return <Settings size={20} color={color} />;
+      }
       default:
         return <Settings size={20} color={color} />;
     }
@@ -269,6 +293,13 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 10,
     textAlign: 'center',
+  },
+  avatarRing: {
+    borderWidth: 1.5,
+    borderRadius: 13,
+    padding: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
 
