@@ -340,7 +340,7 @@ export default function QiblaScreen() {
             />
 
             {/* Rotating Compass Rose aligned against device heading */}
-            <G rotation={-activeHeading} origin={`${half}, ${half}`}>
+            <G transform={`rotate(${-activeHeading} ${half} ${half})`}>
               {[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((deg) => {
                 const rad = ((deg - 90) * Math.PI) / 180;
                 const rOuter = half - 10;
@@ -381,7 +381,7 @@ export default function QiblaScreen() {
               })}
 
               {/* Kaaba Marker at exact bearing on the rose */}
-              <G rotation={safeBearing} origin={`${half}, ${half}`}>
+              <G transform={`rotate(${safeBearing} ${half} ${half})`}>
                 <Circle
                   cx={half}
                   cy={18}
@@ -402,7 +402,7 @@ export default function QiblaScreen() {
             </G>
 
             {/* Qibla Pointer Needle */}
-            <G rotation={relativeAngle} origin={`${half}, ${half}`}>
+            <G transform={`rotate(${relativeAngle} ${half} ${half})`}>
               <Polygon
                 points={`${half},${half - (half - 44)} ${half - 10},${half + 14} ${half},${half + 2} ${half + 10},${half + 14}`}
                 fill={isAligned ? '#C97A1E' : arrowOpt.color}

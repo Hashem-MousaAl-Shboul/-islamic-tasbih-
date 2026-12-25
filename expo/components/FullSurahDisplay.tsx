@@ -13,7 +13,7 @@ import { useQuranAudio } from '@/hooks/useQuranAudio';
 import type { ReaderDisplayMode } from '@/hooks/useQuranStore';
 import { useTheme } from '@/theme/ThemeProvider';
 import { cleanSurahName, toArabicDigits, type Verse } from '@/utils/quranApi';
-import { getSurahByNumber, getSurahTypeLabel, TOTAL_PAGES } from '@/utils/quranData';
+import { getSurahByNumber, TOTAL_PAGES } from '@/utils/quranData';
 import { androidTextFix } from '@/utils/androidOptimizations';
 
 interface FullSurahDisplayProps {
@@ -160,7 +160,7 @@ export default function FullSurahDisplay({
             <>
               {surahMeta && (
                 <Text style={[styles.metaPillText, { color: theme.textSecondary }]}>
-                  {getSurahTypeLabel(surahMeta.revelationType)}
+                  {t(surahMeta.revelationType === 'Meccan' ? 'meccan' : 'medinan')}
                 </Text>
               )}
               <Text style={[styles.metaPillText, { color: accent }]}>·</Text>

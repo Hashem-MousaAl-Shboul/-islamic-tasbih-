@@ -49,7 +49,6 @@ import {
   SURAHS,
   TOTAL_PAGES,
   getSurahByNumber,
-  getSurahTypeLabel,
   type SurahMeta,
 } from '@/utils/quranData';
 import { androidTextFix } from '@/utils/androidOptimizations';
@@ -64,6 +63,8 @@ interface SurahRowProps {
   isLoadingThis: boolean;
   isFav: boolean;
   ayahsLabel: string;
+  meccanLabel: string;
+  medinanLabel: string;
   onOpen: (num: number) => void;
   onToggleFav: (num: number) => void;
   onTogglePlay: (surah: SurahMeta) => void;
@@ -76,6 +77,8 @@ const SurahRowItem = memo(function SurahRowItem({
   isLoadingThis,
   isFav,
   ayahsLabel,
+  meccanLabel,
+  medinanLabel,
   onOpen,
   onToggleFav,
   onTogglePlay,
@@ -109,7 +112,7 @@ const SurahRowItem = memo(function SurahRowItem({
           {item.name}
         </Text>
         <Text style={[styles.surahMeta, { color: theme.textSecondary }]}>
-          {item.englishName} · {getSurahTypeLabel(item.revelationType)} · {item.numberOfAyahs}{' '}
+          {item.englishName} · {item.revelationType === 'Meccan' ? meccanLabel : medinanLabel} · {item.numberOfAyahs}{' '}
           {ayahsLabel}
         </Text>
       </View>
@@ -310,12 +313,14 @@ export default function QuranScreen() {
         isLoadingThis={currentSurah?.number === item.number && audioLoading}
         isFav={favoriteSurahs.includes(item.number)}
         ayahsLabel={ayahsLabel}
+        meccanLabel={t('meccan') || (isArabic ? 'مكية' : 'Meccan')}
+        medinanLabel={t('medinan') || (isArabic ? 'مدنية' : 'Medinan')}
         onOpen={openSurahReader}
         onToggleFav={toggleFavoriteSurah}
         onTogglePlay={handleToggleSurahPlay}
       />
     ),
-    [currentSurah?.number, isPlaying, audioLoading, favoriteSurahs, ayahsLabel, openSurahReader, toggleFavoriteSurah, handleToggleSurahPlay]
+    [currentSurah?.number, isPlaying, audioLoading, favoriteSurahs, ayahsLabel, t, isArabic, openSurahReader, toggleFavoriteSurah, handleToggleSurahPlay]
   );
 
   const listHeader = (
