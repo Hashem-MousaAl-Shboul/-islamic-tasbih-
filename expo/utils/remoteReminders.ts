@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const TAG = '[RemoteReminders]';
 
@@ -21,6 +22,8 @@ let lastSyncAt = 0;
 
 const SYNC_DEBOUNCE_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 10_000;
+// Persisted so reminders can still be unregistered after an app restart.
+const PUSH_TOKEN_KEY = 'remote_reminder_push_token';
 
 function getFunctionsUrl(): string {
   const fromEnv = process.env.EXPO_PUBLIC_RORK_FUNCTIONS_URL;
@@ -60,6 +63,23 @@ export interface RemoteReminderSyncInput {
   eveningReminderTime: string;
 }
 
+/** Removes this device from the reminder server; retried on next launch if it fails. */
+async function unregisterDevice(): Promise<void> {
+  try {
+    const token = cachedPushToken ?? (await AsyncStorage.getItem(PUSH_TOKEN_KEY));
+    cachedPushToken = null;
+    if (!token) return;
+    const response = await fetchWithTimeout(`${getFunctionsUrl()}/reminders/unregister`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pushToken: token }),
+    });
+    if (response.ok) await AsyncStorage.removeItem(PUSH_TOKEN_KEY);
+  } catch (e) {
+    console.log(TAG, 'Unregister failed:', e);
+  }
+}
+
 /**
  * Registers / updates this device's remote reminder schedule on the backend
  * (or unregisters when notifications are disabled). Returns true when the
@@ -77,15 +97,7 @@ export async function syncRemoteReminders(
 
   // When notifications are off, tell the server to forget this device.
   if (!input.notificationsEnabled) {
-    const token = cachedPushToken;
-    if (token) {
-      cachedPushToken = null;
-      void fetchWithTimeout(`${getFunctionsUrl()}/reminders/unregister`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pushToken: token }),
-      }).catch(() => undefined);
-    }
+    void unregisterDevice();
     return false;
   }
 
@@ -147,6 +159,7 @@ export async function syncRemoteReminders(
     }
 
     lastSyncAt = now;
+    await AsyncStorage.setItem(PUSH_TOKEN_KEY, cachedPushToken).catch(() => undefined);
     console.log(TAG, 'Reminder schedule registered with backend');
     return true;
   } catch (e) {

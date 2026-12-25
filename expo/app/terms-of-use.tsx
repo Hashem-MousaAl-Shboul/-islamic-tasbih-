@@ -43,6 +43,7 @@ export default function TermsOfUseScreen() {
     { title: t('termsLiabilityTitle'), text: t('termsLiabilityText') },
     { title: t('termsIAPTitle'), text: t('termsIAPText') },
     { title: t('termsModifyTitle'), text: t('termsModifyText') },
+    { title: t('termsTerminationTitle'), text: t('termsTerminationText') },
     { title: t('termsContactTitle'), text: t('termsContactText') },
   ];
 
