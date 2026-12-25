@@ -8,7 +8,6 @@ import { FavoritesProvider } from '@/hooks/useFavoritesStore';
 import { ReciterProvider } from '@/hooks/useReciterStore';
 import { QuranStoreProvider } from '@/hooks/useQuranStore';
 import { QuranAudioProvider } from '@/hooks/useQuranAudio';
-import { CreditsProvider } from '@/hooks/useCreditsStore';
 import { AdhkarCountsProvider } from '@/hooks/useAdhkarCountsStore';
 import { CompassStyleProvider } from '@/hooks/useCompassStyleStore';
 import { AdhanProvider } from '@/hooks/useAdhanStore';
@@ -29,7 +28,6 @@ export function AppProviders({ children }: AppProvidersProps) {
                 <TasbihProvider>
                   <FavoritesProvider>
                     <ThemeProvider>
-                      <CreditsProvider>
                         <AdhkarCountsProvider>
                           <CompassStyleProvider>
                             <AdhanProvider>
@@ -37,7 +35,6 @@ export function AppProviders({ children }: AppProvidersProps) {
                             </AdhanProvider>
                           </CompassStyleProvider>
                         </AdhkarCountsProvider>
-                      </CreditsProvider>
                     </ThemeProvider>
                   </FavoritesProvider>
                 </TasbihProvider>
