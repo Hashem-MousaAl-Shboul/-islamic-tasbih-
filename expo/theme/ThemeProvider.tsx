@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Platform, ColorValue } from 'react-native';
 import createContextHook from '@nkzw/create-context-hook';
-import { useTasbihStore } from '@/hooks/useTasbihStore';
+import { useTasbihSettings } from '@/hooks/useTasbihStore';
 import { Colors } from '@/constants/colors';
 import type { BackgroundThemeKey } from '@/hooks/useTasbihStore';
 
@@ -94,14 +94,7 @@ function computeTypography(scale: TypographyScale): ThemeTokens['typography'] {
 }
 
 export const [ThemeProvider, useTheme] = createContextHook<ThemeTokens>(() => {
-  const tasbihStore = useTasbihStore();
-  const settings = tasbihStore?.settings ?? {
-    theme: 'dark',
-    colorTheme: 'gold',
-    backgroundTheme: 'default',
-    customBackgroundImage: null,
-    fontSize: 'medium',
-  };
+  const { settings } = useTasbihSettings();
   // لون موحّد لكل التطبيق مأخوذ من شاشة التسبيح
   const backgroundTheme = useMemo(() => computeBackgroundTheme('default', null), []);
 

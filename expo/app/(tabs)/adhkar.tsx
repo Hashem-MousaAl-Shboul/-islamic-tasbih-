@@ -34,7 +34,7 @@ import { ADHKAR_LIST, DHIKR_CATEGORIES } from '@/constants/dhikr';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useFavoritesStore } from '@/hooks/useFavoritesStore';
 import { useAdhkarCountsStore } from '@/hooks/useAdhkarCountsStore';
-import { useTasbihStore } from '@/hooks/useTasbihStore';
+import { useTasbihSettings } from '@/hooks/useTasbihStore';
 import { useTheme } from '@/theme/ThemeProvider';
 import { UnifiedHeader } from '@/components/UnifiedHeader';
 import { ThemedBackground } from '@/components/ThemedBackground';
@@ -275,7 +275,7 @@ export default function AdhkarScreen() {
   const isArabic = currentLanguage === 'ar' || currentLanguage === 'ur';
   const theme = useTheme();
 
-  const { settings } = useTasbihStore();
+  const { settings } = useTasbihSettings();
   const { favorites, toggleFavorite } = useFavoritesStore();
   const { counts, increment, undo, reset, getCount, canUndo } = useAdhkarCountsStore();
 

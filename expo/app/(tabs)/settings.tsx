@@ -24,12 +24,10 @@ import {
   LogIn,
   LogOut,
   MessageCircle,
-  Moon,
   RotateCcw,
   Share2,
   Shield,
   Star,
-  Sun,
   Sunrise,
   Sunset,
   Trash2,
@@ -45,6 +43,7 @@ import { useNotifications } from '@/hooks/useNotifications';
 import { useTheme, type ThemeMode } from '@/theme/ThemeProvider';
 import { UnifiedHeader } from '@/components/UnifiedHeader';
 import { ThemedBackground } from '@/components/ThemedBackground';
+import ThemeModePicker from '@/components/ThemeModePicker';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import CompassStylePicker from '@/components/CompassStylePicker';
 import AdBanner from '@/components/AdBanner';
@@ -228,51 +227,14 @@ export default function SettingsScreen() {
           <Text style={[styles.subLabel, { color: theme.textSecondary }, androidTextFix]}>
             {isArabic ? 'نمط العرض' : 'Theme Mode'}
           </Text>
-          <View style={styles.themeRow}>
-            {(
-              [
-                {
-                  id: 'light' as ThemeMode,
-                  labelAr: 'فاتح',
-                  labelEn: 'Light',
-                  icon: Sun,
-                  bg: '#FDEFDF',
-                  fg: '#371C0D',
-                },
-                {
-                  id: 'dark' as ThemeMode,
-                  labelAr: 'داكن',
-                  labelEn: 'Dark',
-                  icon: Moon,
-                  bg: '#1A100C',
-                  fg: '#FFFFFF',
-                },
-              ] as const
-            ).map((opt) => {
-              const selected = settings.theme === opt.id;
-              const Icon = opt.icon;
-              return (
-                <TouchableOpacity
-                  key={opt.id}
-                  onPress={() => handleSelectThemeMode(opt.id)}
-                  style={[
-                    styles.themeCard,
-                    {
-                      backgroundColor: opt.bg,
-                      borderColor: selected ? accent : theme.border,
-                      borderWidth: selected ? 2.5 : 1,
-                    },
-                  ]}
-                >
-                  <Icon size={18} color={opt.fg} />
-                  <Text style={[styles.themeCardText, { color: opt.fg }, androidTextFix]}>
-                    {isArabic ? opt.labelAr : opt.labelEn}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-
+          <ThemeModePicker
+            value={settings.theme}
+            isArabic={isArabic}
+            accent={accent}
+            border={theme.border}
+            animate={settings.animationsEnabled && !settings.reducedMotion}
+            onSelect={handleSelectThemeMode}
+          />
 
           <TouchableOpacity
             onPress={() => setShowCompassPicker(true)}
@@ -671,21 +633,6 @@ const styles = StyleSheet.create({
   subLabel: {
     fontSize: 11,
     fontWeight: '700',
-  },
-  themeRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  themeCard: {
-    flex: 1,
-    paddingVertical: 14,
-    borderRadius: 14,
-    alignItems: 'center',
-    gap: 6,
-  },
-  themeCardText: {
-    fontSize: 12,
-    fontWeight: '800',
   },
   navRowNoBorder: {
     flexDirection: 'row',

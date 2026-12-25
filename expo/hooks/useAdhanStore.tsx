@@ -34,7 +34,7 @@ import {
   type CityPreset,
 } from '@/utils/locationSync';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
-import { useTasbihStore } from '@/hooks/useTasbihStore';
+import { useTasbihSettings } from '@/hooks/useTasbihStore';
 import {
   isAdhanScheduleActive,
   requestNotificationPermission,
@@ -305,7 +305,7 @@ async function fetchDayFromAladhan(
 export function AdhanProvider({ children }: { children: React.ReactNode }) {
   const { currentLanguage, t } = useLanguageStore();
   const isArabic = currentLanguage === 'ar' || currentLanguage === 'ur';
-  const { settings: appSettings } = useTasbihStore();
+  const { settings: appSettings } = useTasbihSettings();
 
   const fallbackPreset = QIBLA_CITY_PRESETS[0]!;
   const initialMemLoc = getMemorySharedLocation();

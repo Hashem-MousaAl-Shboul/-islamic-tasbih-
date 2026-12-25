@@ -2,7 +2,7 @@ import { useEffect, useCallback, useRef } from 'react';
 import { Platform, Linking, Alert } from 'react-native';
 import Constants from 'expo-constants';
 
-import { useTasbihStore } from './useTasbihStore';
+import { useTasbihSettings } from './useTasbihStore';
 import { useLanguageStore } from './useLanguageStore';
 import { syncRemoteReminders } from '@/utils/remoteReminders';
 
@@ -239,7 +239,7 @@ export interface NotificationsHook {
 }
 
 export function useNotifications(): NotificationsHook {
-  const { settings, updateSettings } = useTasbihStore();
+  const { settings, updateSettings } = useTasbihSettings();
   const { t } = useLanguageStore();
   const isFirstRender = useRef<boolean>(true);
 

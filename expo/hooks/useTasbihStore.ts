@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef, createContext, useContext, createElement, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import createContextHook from '@nkzw/create-context-hook';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -225,7 +225,7 @@ function getTodayDateString(): string {
   return `${y}-${m}-${day}`;
 }
 
-export const [TasbihProvider, useTasbihStore] = createContextHook<TasbihStore>(() => {
+const [TasbihStoreProvider, useTasbihStore] = createContextHook<TasbihStore>(() => {
   const [tasbihItems, setTasbihItems] = useState<TasbihItem[]>(DEFAULT_TASBIH_ITEMS);
   const [settings, setSettings] = useState<TasbihSettings>(DEFAULT_SETTINGS);
   const [stats, setStats] = useState<TasbihStats>(DEFAULT_STATS);
@@ -710,3 +710,26 @@ export const [TasbihProvider, useTasbihStore] = createContextHook<TasbihStore>((
     getStreak,
   ]);
 });
+
+export { useTasbihStore };
+
+type TasbihSettingsSlice = Pick<TasbihStore, 'settings' | 'updateSettings'>;
+
+const SettingsContext = createContext<TasbihSettingsSlice | null>(null);
+
+function SettingsBridge({ children }: { children: ReactNode }) {
+  const { settings, updateSettings } = useTasbihStore();
+  const value = useMemo(() => ({ settings, updateSettings }), [settings, updateSettings]);
+  return createElement(SettingsContext.Provider, { value }, children);
+}
+
+export function TasbihProvider({ children }: { children: ReactNode }) {
+  return createElement(TasbihStoreProvider, null, createElement(SettingsBridge, null, children));
+}
+
+/** للشاشات التي تحتاج الإعدادات فقط: لا تُعاد رسمها مع كل تسبيحة. */
+export function useTasbihSettings(): TasbihSettingsSlice {
+  const value = useContext(SettingsContext);
+  if (!value) throw new Error('useTasbihSettings must be used inside TasbihProvider');
+  return value;
+}
