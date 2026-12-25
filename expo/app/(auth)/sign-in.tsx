@@ -15,7 +15,7 @@ import { useAuthStore } from "@/hooks/useAuthStore";
 import { useLanguageStore } from "@/hooks/useLanguageStore";
 
 export default function SignIn() {
-  const { signInWithGoogle, isLoading, error: authError, clearError } = useAuthStore();
+  const { signInWithGoogle, isLoading, error: authError } = useAuthStore();
   const { t } = useLanguageStore();
 
   const [busy, setBusy] = useState(false);
@@ -25,9 +25,6 @@ export default function SignIn() {
   const scaleAnim = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
-    setError("");
-    clearError();
-
     // تأثير النبض الضوئي لخيار تسجيل الدخول
     const pulseLoop = Animated.loop(
       Animated.sequence([
@@ -46,7 +43,7 @@ export default function SignIn() {
     pulseLoop.start();
 
     return () => pulseLoop.stop();
-  }, [scaleAnim, clearError]);
+  }, [scaleAnim]);
 
   const handlePressIn = () => {
     Animated.spring(scaleAnim, {

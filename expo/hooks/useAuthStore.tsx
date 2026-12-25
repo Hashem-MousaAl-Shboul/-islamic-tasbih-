@@ -222,25 +222,23 @@ async function completeAuthFromUrl(url: string): Promise<boolean> {
     const params = parseAuthCallbackParams(url);
 
     if (params.error || params.error_description) {
+      // المستخدم ألغى من صفحة Google: ليس خطأً يُعرض
+      if (params.error === 'access_denied' && !params.error_code) return true;
       throw new Error(params.error_description || params.error);
     }
 
     if (params.code) {
-      console.log('[Auth] Exchanging code for session...');
       const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(params.code);
       if (exchangeError) throw exchangeError;
-      console.log('[Auth] Session created successfully via code exchange');
       return true;
     }
 
     if (params.access_token) {
-      console.log('[Auth] Setting session via access token...');
       const { error: sessionError } = await supabase.auth.setSession({
         access_token: params.access_token,
         refresh_token: params.refresh_token || '',
       });
       if (sessionError) throw sessionError;
-      console.log('[Auth] Session set successfully via access token');
       return true;
     }
 
@@ -257,43 +255,12 @@ async function completeAuthFromUrl(url: string): Promise<boolean> {
   }
 }
 
-function isRunningInExpoGo(): boolean {
-  if (Platform.OS === 'web') return false;
-  return (
-    Constants.appOwnership === 'expo' ||
-    Boolean((globalThis as { expo?: { modules?: { ExpoGo?: unknown } } })?.expo?.modules?.ExpoGo)
-  );
-}
-
 function getOAuthRedirectUrl(): string {
   if (Platform.OS === 'web') {
     return makeRedirectUri();
   }
-
-  if (isRunningInExpoGo()) {
-    const expoGoUrl = Linking.createURL('');
-    if (expoGoUrl.startsWith('exp://') || expoGoUrl.startsWith('exps://')) {
-      return expoGoUrl;
-    }
-
-    const linkingUri = (Constants as { linkingUri?: string }).linkingUri;
-    if (linkingUri && (linkingUri.startsWith('exp://') || linkingUri.startsWith('exps://'))) {
-      return linkingUri.replace(/\/--\/?$/, '');
-    }
-
-    const debuggerHost = (
-      Constants.expoGoConfig as { debuggerHost?: string } | null | undefined
-    )?.debuggerHost;
-    if (debuggerHost) {
-      return `exp://${debuggerHost}`;
-    }
-
-    return makeRedirectUri();
-  }
-
-  return makeRedirectUri({
-    scheme: 'sabbah',
-  });
+  // في Expo Go يصبح exp://…/--/auth/callback، وفي التطبيق المبني sabbah://auth/callback
+  return makeRedirectUri({ scheme: 'sabbah', path: 'auth/callback' });
 }
 
 export const [AuthProvider, useAuthStore] = createContextHook<AuthStore>(() => {
@@ -315,7 +282,9 @@ export const [AuthProvider, useAuthStore] = createContextHook<AuthStore>(() => {
             {
               id: supaUser.id,
               name: userProfile.name,
-              avatar_url: userProfile.photoURL,
+              email: userProfile.email,
+              photo_url: userProfile.photoURL,
+              provider: userProfile.provider,
               updated_at: new Date().toISOString(),
             },
             { onConflict: 'id' }
@@ -338,42 +307,41 @@ export const [AuthProvider, useAuthStore] = createContextHook<AuthStore>(() => {
   useEffect(() => {
     let active = true;
 
-    // Check guest user first
-    const checkGuest = async () => {
+    const restoreGuest = async () => {
       try {
         const savedGuest = await AsyncStorage.getItem(GUEST_STORAGE_KEY);
         if (savedGuest && active) {
           const parsed = JSON.parse(savedGuest);
           setProfile(parsed);
           setUser(makeLocalUser(parsed.uid, parsed.email));
-          setIsLoading(false);
-          return true;
         }
       } catch (e) {
         console.error('[Auth] Error checking guest storage:', e);
       }
-      return false;
     };
 
+    // الجلسة الحقيقية أولًا، حتى لا يحجبها ملف زائر قديم
     const init = async () => {
-      const isGuest = await checkGuest();
-
-      // Get initial session
-      if (!isGuest) {
+      try {
         const { data: { session } } = await supabase.auth.getSession();
-        if (session?.user && active) {
+        if (session?.user) {
+          await AsyncStorage.removeItem(GUEST_STORAGE_KEY);
+          if (!active) return;
           setUser(session.user);
-          try {
-            await persistProfile(session.user);
-          } catch {
-            if (active) setProfile(createProfileFromUser(session.user));
-          }
+          setProfile(createProfileFromUser(session.user));
+          void persistProfile(session.user);
+        } else {
+          await restoreGuest();
         }
+      } catch (e) {
+        console.warn('[Auth] Session restore failed:', e);
+        await restoreGuest();
+      } finally {
         if (active) setIsLoading(false);
       }
     };
 
-    init();
+    void init();
 
     // Subscribe to auth changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
@@ -406,14 +374,17 @@ export const [AuthProvider, useAuthStore] = createContextHook<AuthStore>(() => {
     const handleDeepLink = async (url: string) => {
       if (!url) return;
       const params = parseAuthCallbackParams(url);
-      if (!params.access_token && !params.code && !params.error && !params.error_description) {
-        return;
-      }
+      const failed = Boolean(params.error || params.error_description);
+      if (!params.access_token && !params.code && !failed) return;
+      // على الويب يقرأ عميل Supabase الجلسة من العنوان بنفسه
+      if (Platform.OS === 'web' && !failed) return;
 
-      console.log('[Auth] Deep link received:', url);
       try {
         await completeAuthFromUrl(url);
       } catch (err) {
+        // رابط قديم سبق استخدامه بينما الجلسة قائمة
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session) return;
         const message = getAuthErrorMessage(err);
         console.warn('[Auth] Deep link auth handling error:', err);
         if (active) setError(message);
@@ -421,12 +392,12 @@ export const [AuthProvider, useAuthStore] = createContextHook<AuthStore>(() => {
     };
 
     const linkSubscription = Linking.addEventListener('url', (event) => {
-      handleDeepLink(event.url);
+      void handleDeepLink(event.url);
     });
 
     // Check initial URL if app was opened from cold start via deep link
-    Linking.getInitialURL().then((url) => {
-      if (url) handleDeepLink(url);
+    void Linking.getInitialURL().then((url) => {
+      if (url) void handleDeepLink(url);
     });
 
     return () => {
@@ -455,52 +426,40 @@ export const [AuthProvider, useAuthStore] = createContextHook<AuthStore>(() => {
         return;
       }
 
-      // WebBrowser OAuth Flow (Universal for Expo Go, Standalone APK & Web)
-      const redirectUrl = getOAuthRedirectUrl();
-
-      console.log('--------------------------------------------------');
-      console.log('[Auth] 1. Google Sign-In Started (WebBrowser)');
-      console.log('[Auth] 2. Generated Redirect URL:', redirectUrl);
+      const redirectTo = getOAuthRedirectUrl();
+      // على الويب ننتقل بالصفحة نفسها لأن النافذة المنبثقة لا تُغلق دائمًا بعد Google.
+      // داخل إطار المعاينة يرفض Google العرض، فتبقى النافذة المنبثقة.
+      const sameTab = Platform.OS === 'web' && window.self === window.top;
 
       const { data, error: oauthError } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: redirectUrl,
-          skipBrowserRedirect: true,
+          redirectTo,
+          skipBrowserRedirect: !sameTab,
           queryParams: {
             prompt: 'select_account',
           },
         },
       });
 
-      if (oauthError) {
-        console.error('[Auth] OAuth initiation error:', oauthError);
-        throw oauthError;
-      }
+      if (oauthError) throw oauthError;
+      if (sameTab) return;
 
       if (!data?.url) {
-        console.error('[Auth] Missing OAuth URL from Supabase');
         throw new Error('تعذر بدء تسجيل الدخول بواسطة Google.');
       }
 
-      console.log('[Auth] 3. Supabase Auth URL:', data.url);
-      console.log('[Auth] 4. Opening WebBrowser...');
-
-      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectUrl);
-
-      console.log('[Auth] 5. WebBrowser Result:', JSON.stringify(result, null, 2));
+      const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+      if (__DEV__) console.log(`[Auth] google_browser_result type=${result.type}`);
 
       if (result.type === 'success' && result.url) {
-        console.log('[Auth] 6. Success URL received:', result.url);
         const completed = await completeAuthFromUrl(result.url);
         if (!completed) {
           throw new Error('تعذر إكمال تسجيل الدخول بواسطة Google. لم يتم استلام بيانات الجلسة.');
         }
-      } else {
-        console.warn('[Auth] WebBrowser did not return success. Result type:', result.type);
-        if (Platform.OS !== 'web' && inFlightAuthCallbacks.size > 0) {
-          await Promise.all(Array.from(inFlightAuthCallbacks.values()));
-        }
+      } else if (inFlightAuthCallbacks.size > 0) {
+        // على Android قد يصل رابط العودة قبل إغلاق المتصفح
+        await Promise.all(Array.from(inFlightAuthCallbacks.values()));
       }
     } catch (e) {
       const message = getAuthErrorMessage(e);
@@ -676,13 +635,13 @@ export const [AuthProvider, useAuthStore] = createContextHook<AuthStore>(() => {
         const profileUpdate: {
           name: string;
           updated_at: string;
-          avatar_url?: string | null;
+          photo_url?: string | null;
         } = {
           name: cleanName,
           updated_at: new Date().toISOString(),
         };
         if (data.photoURL !== undefined) {
-          profileUpdate.avatar_url = data.photoURL;
+          profileUpdate.photo_url = data.photoURL;
         }
 
         await supabase
@@ -730,7 +689,7 @@ export const [AuthProvider, useAuthStore] = createContextHook<AuthStore>(() => {
         await supabase
           .from('profiles')
           .update({
-            avatar_url: imageUrl,
+            photo_url: imageUrl,
             updated_at: new Date().toISOString(),
           })
           .eq('id', currentUser.id);
@@ -769,7 +728,7 @@ export const [AuthProvider, useAuthStore] = createContextHook<AuthStore>(() => {
       await supabase
         .from('profiles')
         .update({
-          avatar_url: null,
+          photo_url: null,
           updated_at: new Date().toISOString(),
         })
         .eq('id', currentUser.id);

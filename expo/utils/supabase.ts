@@ -4,6 +4,7 @@ import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 
 import type { Database } from '@/types/database';
+import '@/utils/webCrypto';
 
 const extra = Constants.expoConfig?.extra;
 
@@ -31,6 +32,8 @@ export const supabase = createClient<Database>(
       autoRefreshToken: true,
       persistSession: true,
       detectSessionInUrl: Platform.OS === 'web',
+      // على الأجهزة يعود رمز مؤقت (PKCE) بدل رموز الجلسة داخل رابط sabbah://
+      flowType: Platform.OS === 'web' ? 'implicit' : 'pkce',
     },
   }
 );

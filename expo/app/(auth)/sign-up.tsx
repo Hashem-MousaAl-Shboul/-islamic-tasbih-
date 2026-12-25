@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -16,14 +16,9 @@ import { useLanguageStore } from "@/hooks/useLanguageStore";
 export default function SignUp() {
   const { t } = useLanguageStore();
 
-  const { signInWithGoogle, isLoading, error: authError, clearError } = useAuthStore();
+  const { signInWithGoogle, isLoading, error: authError } = useAuthStore();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    setError("");
-    clearError();
-  }, [clearError]);
 
   const handleGoogleSignUp = async () => {
     if (busy || isLoading) return;

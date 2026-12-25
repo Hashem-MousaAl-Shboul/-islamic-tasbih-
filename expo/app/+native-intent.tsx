@@ -4,8 +4,10 @@ interface RedirectSystemPathOptions {
 }
 
 /** Preserves valid app deep links on both cold and warm launches. */
-export function redirectSystemPath({ path }: RedirectSystemPathOptions): string {
+export function redirectSystemPath({ path, initial }: RedirectSystemPathOptions): string {
   if (!path) return '/';
+  // رابط العودة من Google يعالجه useAuthStore؛ النص الفارغ يعني: لا تنتقل
+  if (path.includes('auth/callback')) return initial ? '/' : '';
   if (path.startsWith('/')) return path;
 
   try {
