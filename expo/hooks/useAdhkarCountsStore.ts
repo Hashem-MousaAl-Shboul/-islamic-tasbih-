@@ -10,7 +10,7 @@ const SAVE_DELAY_MS = 500;
 
 interface AdhkarCountsStore {
   counts: Record<string, number>;
-  increment: (id: string, max: number) => void;
+  increment: (id: string, max: number) => number | null;
   reset: (id: string) => void;
   undo: (id: string) => void;
   getCount: (id: string) => number;
@@ -120,10 +120,10 @@ export const [AdhkarCountsProvider, useAdhkarCountsStore] = createContextHook<Ad
     };
   }, [persist]);
 
-  const increment = useCallback((id: string, max: number): void => {
-    if (!hasLoadedRef.current || max <= 0) return;
+  const increment = useCallback((id: string, max: number): number | null => {
+    if (!hasLoadedRef.current || max <= 0) return null;
     const current = countsRef.current[id] ?? 0;
-    if (current >= max) return;
+    if (current >= max) return null;
 
     const nextCounts = { ...countsRef.current, [id]: current + 1 };
     const stack = historyRef.current[id] ?? [];
@@ -134,6 +134,7 @@ export const [AdhkarCountsProvider, useAdhkarCountsStore] = createContextHook<Ad
     historyRef.current = nextHistory;
     setCounts(nextCounts);
     setHistory(nextHistory);
+    return current + 1;
   }, []);
 
   const reset = useCallback((id: string): void => {

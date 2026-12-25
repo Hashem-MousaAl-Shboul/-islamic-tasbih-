@@ -96,12 +96,23 @@ class SoundService {
     }
   }
 
+  private webPlayers = new Map<string, HTMLAudioElement>();
+
+  private playWeb(url: string, volume: number) {
+    let audio = this.webPlayers.get(url);
+    if (!audio) {
+      audio = new window.Audio(url);
+      audio.volume = volume;
+      this.webPlayers.set(url, audio);
+    }
+    audio.currentTime = 0;
+    audio.play().catch(() => {});
+  }
+
   playClickSync() {
     if (Platform.OS === 'web') {
       try {
-        const audio = new window.Audio('https://assets.mixkit.co/active_storage/sfx/2570/2570-preview.mp3');
-        audio.volume = 0.5;
-        audio.play().catch(() => {});
+        this.playWeb('https://assets.mixkit.co/active_storage/sfx/2570/2570-preview.mp3', 0.5);
       } catch (error) {
         console.log('[SoundService] Web audio play error:', error);
       }
@@ -135,9 +146,7 @@ class SoundService {
   playCompletionSync() {
     if (Platform.OS === 'web') {
       try {
-        const audio = new window.Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
-        audio.volume = 0.7;
-        audio.play().catch(() => {});
+        this.playWeb('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3', 0.7);
       } catch (error) {
         console.log('[SoundService] Web audio play error:', error);
       }

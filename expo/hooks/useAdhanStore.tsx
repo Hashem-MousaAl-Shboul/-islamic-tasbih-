@@ -139,8 +139,6 @@ interface AdhanContextValue {
   isAdhanPaused: boolean;
   isAdhanLoading: boolean;
   playingMuezzinId: MuezzinId | null;
-  adhanCurrentTime: number;
-  adhanDuration: number;
   usedFallbackChime: boolean;
   updateSettings: (partial: Partial<AdhanSettings>) => void;
   updatePrayerOffset: (key: PrayerKey, deltaOrValue: number, mode?: 'delta' | 'set') => void;
@@ -162,6 +160,13 @@ interface AdhanContextValue {
 }
 
 const AdhanContext = createContext<AdhanContextValue | null>(null);
+
+// الوقت يتغير باستمرار أثناء التشغيل، فيُفصل حتى لا تُعاد رسم الشاشة كلها
+const AdhanProgressContext = createContext({ currentTime: 0, duration: 0 });
+
+export function useAdhanProgress() {
+  return useContext(AdhanProgressContext);
+}
 
 function getLocalDateKey(date: Date = new Date()): string {
   const year = date.getFullYear();
@@ -1057,8 +1062,6 @@ export function AdhanProvider({ children }: { children: React.ReactNode }) {
       isAdhanPaused: audioSnap.isPaused,
       isAdhanLoading: audioSnap.isLoading,
       playingMuezzinId: audioSnap.activeMuezzinId,
-      adhanCurrentTime: audioSnap.currentTime,
-      adhanDuration: audioSnap.duration,
       usedFallbackChime: audioSnap.usedFallbackChime,
       updateSettings,
       updatePrayerOffset,
@@ -1095,7 +1098,11 @@ export function AdhanProvider({ children }: { children: React.ReactNode }) {
       nextPrayer,
       completedPrayersToday,
       completedPrayerCount,
-      audioSnap,
+      audioSnap.isPlaying,
+      audioSnap.isPaused,
+      audioSnap.isLoading,
+      audioSnap.activeMuezzinId,
+      audioSnap.usedFallbackChime,
       updateSettings,
       updatePrayerOffset,
       resetPrayerOffsets,
@@ -1116,7 +1123,16 @@ export function AdhanProvider({ children }: { children: React.ReactNode }) {
     ]
   );
 
-  return <AdhanContext.Provider value={value}>{children}</AdhanContext.Provider>;
+  const progress = useMemo(
+    () => ({ currentTime: audioSnap.currentTime, duration: audioSnap.duration }),
+    [audioSnap.currentTime, audioSnap.duration]
+  );
+
+  return (
+    <AdhanContext.Provider value={value}>
+      <AdhanProgressContext.Provider value={progress}>{children}</AdhanProgressContext.Provider>
+    </AdhanContext.Provider>
+  );
 }
 
 export function useAdhanStore(): AdhanContextValue {

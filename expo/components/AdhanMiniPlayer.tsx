@@ -7,7 +7,7 @@ import {
   View,
 } from 'react-native';
 import { Pause, Play, Radio, Square, Volume2 } from 'lucide-react-native';
-import { useAdhanStore } from '@/hooks/useAdhanStore';
+import { useAdhanProgress, useAdhanStore } from '@/hooks/useAdhanStore';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useTheme } from '@/theme/ThemeProvider';
 import { formatAudioClock, getMuezzinById } from '@/utils/adhanAudioService';
@@ -30,12 +30,11 @@ export const AdhanMiniPlayer = memo(function AdhanMiniPlayer({
     isAdhanPlaying,
     isAdhanPaused,
     isAdhanLoading,
-    adhanCurrentTime,
-    adhanDuration,
     usedFallbackChime,
     toggleMuezzinPlayback,
     stopAdhan,
   } = useAdhanStore();
+  const { currentTime: adhanCurrentTime, duration: adhanDuration } = useAdhanProgress();
 
   if (!playingMuezzinId && !isAdhanLoading) {
     return null;

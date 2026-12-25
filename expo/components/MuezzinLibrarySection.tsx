@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 import { Check, Heart, Pause, Play, Radio, Search, Square, Volume2, X } from 'lucide-react-native';
-import { useAdhanStore } from '@/hooks/useAdhanStore';
+import { useAdhanProgress, useAdhanStore } from '@/hooks/useAdhanStore';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useTheme } from '@/theme/ThemeProvider';
 import {
@@ -22,6 +22,11 @@ import { androidTextFix } from '@/utils/androidOptimizations';
 
 type FilterTab = 'all' | 'favorites' | MuezzinCategory;
 
+function LiveClock() {
+  const { currentTime, duration } = useAdhanProgress();
+  return `${formatAudioClock(currentTime)} / ${duration > 0 ? formatAudioClock(duration) : '--:--'}`;
+}
+
 export const MuezzinLibrarySection = memo(function MuezzinLibrarySection() {
   const { currentLanguage } = useLanguageStore();
   const isArabic = currentLanguage === 'ar' || currentLanguage === 'ur';
@@ -34,8 +39,6 @@ export const MuezzinLibrarySection = memo(function MuezzinLibrarySection() {
     isAdhanPaused,
     isAdhanLoading,
     playingMuezzinId,
-    adhanCurrentTime,
-    adhanDuration,
     usedFallbackChime,
     toggleMuezzinPlayback,
     stopAdhan,
@@ -175,8 +178,7 @@ export const MuezzinLibrarySection = memo(function MuezzinLibrarySection() {
                 {isArabic ? activePlayingMuezzin.nameAr : activePlayingMuezzin.nameEn}
               </Text>
               <Text style={[styles.clockText, { color: theme.textSecondary }]}>
-                {formatAudioClock(adhanCurrentTime)} /{' '}
-                {adhanDuration > 0 ? formatAudioClock(adhanDuration) : '--:--'}
+                <LiveClock />
               </Text>
             </View>
             <View style={styles.liveControls}>

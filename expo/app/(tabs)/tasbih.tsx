@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -142,6 +142,12 @@ export default function TasbihScreen() {
     updateTasbihCount,
   ]);
 
+  // مرجع ثابت حتى لا يُعاد رسم المشهد كاملاً بسبب تغيّر دالة الضغط
+  const incrementRef = useRef(handleIncrement);
+  useLayoutEffect(() => { incrementRef.current = handleIncrement; }, [handleIncrement]);
+  const onSceneIncrement = useCallback(() => incrementRef.current(), []);
+  const onOpenPicker = useCallback(() => setShowPickerModal(true), []);
+
   const handleDecrement = useCallback(() => {
     if (!activeDhikr || activeDhikr.count <= 0) return;
     if (settings.vibrationEnabled) hapticService.trigger('undo');
@@ -237,8 +243,8 @@ export default function TasbihScreen() {
         isArabic={isArabic}
         topInset={insets.top}
         bottomInset={tabBarSpace + adHeight}
-        onIncrement={handleIncrement}
-        onOpenPicker={() => setShowPickerModal(true)}
+        onIncrement={onSceneIncrement}
+        onOpenPicker={onOpenPicker}
       />
 
       <TouchableOpacity

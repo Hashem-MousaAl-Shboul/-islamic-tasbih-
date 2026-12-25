@@ -6,12 +6,12 @@ import OptimizedTabBar from '@/components/OptimizedTabBar';
 import QuranMiniPlayer from '@/components/QuranMiniPlayer';
 import { AdhanMiniPlayer } from '@/components/AdhanMiniPlayer';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
-import { useQuranAudio } from '@/hooks/useQuranAudio';
+import { useQuranAudioControls } from '@/hooks/useQuranAudio';
 
 const FloatingPlayers = memo(function FloatingPlayers() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { currentSurah } = useQuranAudio();
+  const { currentSurah } = useQuranAudioControls();
   const miniBottomOffset = Math.max(insets.bottom, 10) + 74;
 
   return (

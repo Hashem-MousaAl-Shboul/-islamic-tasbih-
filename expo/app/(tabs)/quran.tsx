@@ -29,7 +29,7 @@ import * as Haptics from 'expo-haptics';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useReciterStore } from '@/hooks/useReciterStore';
 import { useQuranStore } from '@/hooks/useQuranStore';
-import { useQuranAudio } from '@/hooks/useQuranAudio';
+import { useQuranAudioControls } from '@/hooks/useQuranAudio';
 import { useTheme } from '@/theme/ThemeProvider';
 import { UnifiedHeader } from '@/components/UnifiedHeader';
 import { ThemedBackground } from '@/components/ThemedBackground';
@@ -169,7 +169,7 @@ export default function QuranScreen() {
     isLoading: audioLoading,
     playSurah,
     togglePlayPause,
-  } = useQuranAudio();
+  } = useQuranAudioControls();
 
   const [activeTab, setActiveTab] = useState<QuranViewTab>('surah');
   const [surahFilter, setSurahFilter] = useState<SurahFilter>('all');
@@ -300,6 +300,23 @@ export default function QuranScreen() {
 
   const accent = theme.secondary;
   const ayahsLabel = t('ayahs') || (isArabic ? 'آية' : 'ayahs');
+
+  const renderSurah = useCallback(
+    ({ item }: { item: SurahMeta }) => (
+      <SurahRowItem
+        item={item}
+        isCurrent={currentSurah?.number === item.number}
+        isPlayingThis={currentSurah?.number === item.number && isPlaying}
+        isLoadingThis={currentSurah?.number === item.number && audioLoading}
+        isFav={favoriteSurahs.includes(item.number)}
+        ayahsLabel={ayahsLabel}
+        onOpen={openSurahReader}
+        onToggleFav={toggleFavoriteSurah}
+        onTogglePlay={handleToggleSurahPlay}
+      />
+    ),
+    [currentSurah?.number, isPlaying, audioLoading, favoriteSurahs, ayahsLabel, openSurahReader, toggleFavoriteSurah, handleToggleSurahPlay]
+  );
 
   const listHeader = (
     <View style={styles.headerSections}>
@@ -525,19 +542,7 @@ export default function QuranScreen() {
             styles.scrollContent,
             { paddingBottom: Math.max(insets.bottom, 12) + 100 },
           ]}
-          renderItem={({ item }) => (
-            <SurahRowItem
-              item={item}
-              isCurrent={currentSurah?.number === item.number}
-              isPlayingThis={currentSurah?.number === item.number && isPlaying}
-              isLoadingThis={currentSurah?.number === item.number && audioLoading}
-              isFav={favoriteSurahs.includes(item.number)}
-              ayahsLabel={ayahsLabel}
-              onOpen={openSurahReader}
-              onToggleFav={toggleFavoriteSurah}
-              onTogglePlay={handleToggleSurahPlay}
-            />
-          )}
+          renderItem={renderSurah}
         />
       ) : (
         <ScrollView

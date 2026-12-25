@@ -51,7 +51,7 @@ import {
   type ObligatoryPrayerKey,
 } from '@/constants/adhan';
 import { QIBLA_CITY_PRESETS } from '@/hooks/useQibla';
-import { useAdhanStore } from '@/hooks/useAdhanStore';
+import { useAdhanProgress, useAdhanStore } from '@/hooks/useAdhanStore';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useTheme } from '@/theme/ThemeProvider';
 import { UnifiedHeader } from '@/components/UnifiedHeader';
@@ -108,6 +108,11 @@ const LiveCountdownText = memo(function LiveCountdownText({
   return <Text style={[styles.countdownNum, { color }]}>{text}</Text>;
 });
 
+function PlaybackTime() {
+  const { currentTime, duration } = useAdhanProgress();
+  return duration > 0 ? ` · ${formatAudioClock(currentTime)} / ${formatAudioClock(duration)}` : null;
+}
+
 export default function AdhanScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -135,8 +140,6 @@ export default function AdhanScreen() {
     isAdhanPaused,
     isAdhanLoading,
     playingMuezzinId,
-    adhanCurrentTime,
-    adhanDuration,
     updateSettings,
     updatePrayerOffset,
     resetPrayerOffsets,
@@ -320,9 +323,7 @@ export default function AdhanScreen() {
               </Text>
               <Text style={[styles.playbackName, { color: theme.text }]} numberOfLines={1}>
                 {isArabic ? activeMuezzin.nameAr : activeMuezzin.nameEn}
-                {adhanDuration > 0
-                  ? ` · ${formatAudioClock(adhanCurrentTime)} / ${formatAudioClock(adhanDuration)}`
-                  : ''}
+                <PlaybackTime />
               </Text>
             </View>
             <TouchableOpacity

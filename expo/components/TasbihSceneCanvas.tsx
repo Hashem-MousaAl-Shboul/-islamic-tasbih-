@@ -52,6 +52,83 @@ const BEADS = Array.from({ length: 9 }, (_, i) => ({ x: -20 + i * 37.4, y: 396 +
 
 const STONES = [[6, 36], [20, 28], [30, 40], [42, 52], [63, 44], [70, 24], [83, 70], [48, 72]].map(([x = 0, dy = 0]) => ({ px: x / 100, dy }));
 
+interface LayerProps {
+  w: number;
+  h: number;
+  s: number;
+  ox: number;
+  oy: number;
+}
+
+/** الخلفية الثابتة: لا يُعاد رسمها مع كل تسبيحة */
+const SceneBackdrop = memo(function SceneBackdrop({ w, h, s, ox, oy, dark }: LayerProps & { dark: boolean }) {
+  const c = dark ? NIGHT : DAY;
+  const X = (v: number) => ox + v * s;
+  const Y = (v: number) => oy + v * s;
+  const horizon = Y(1100);
+  const tuft = 15 * Math.max(s, 0.3);
+  return (
+          <Svg width={w} height={h} style={StyleSheet.absoluteFill}>
+            <Defs>
+              <LinearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={c.sky[0]} />
+                <Stop offset="0.3" stopColor={c.sky[1]} />
+                <Stop offset="0.65" stopColor={c.sky[2]} />
+                <Stop offset="1" stopColor={c.sky[3]} />
+              </LinearGradient>
+              <LinearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0" stopColor={c.ground[0]} />
+                <Stop offset="1" stopColor={c.ground[1]} />
+              </LinearGradient>
+              <RadialGradient id="glow" cx="50%" cy="50%" r="50%">
+                <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.75" />
+                <Stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
+              </RadialGradient>
+            </Defs>
+            <Rect width={w} height={h} fill="url(#sky)" />
+            <Circle cx={X(605)} cy={Y(135)} r={120 * s} fill="url(#glow)" />
+            <Path
+              transform={`translate(${X(605)} ${Y(135)}) scale(${s})`}
+              d="M-8,-35 C-30,-28 -41,-8 -36,12 C-30,36 0,45 30,18 C4,26 -18,12 -20,-8 C-21,-20 -16,-29 -8,-35 Z"
+              fill="#FBDDB4"
+            />
+            <Path
+              d={`M0,${horizon - 45 * s} Q${w * 0.18},${horizon - 38 * s} ${w * 0.4},${horizon - 18 * s} T${w * 0.78},${horizon - 70 * s} Q${w * 0.9},${horizon - 58 * s} ${w},${horizon - 45 * s} L${w},${horizon} L0,${horizon} Z`}
+              fill={c.hill}
+              opacity={0.85}
+            />
+            <Rect y={horizon} width={w} height={Math.max(0, h - horizon)} fill="url(#ground)" />
+            {Array.from({ length: Math.ceil(w / tuft) }, (_, i) => (
+              <Line key={i} x1={i * tuft + 3} y1={horizon + 3} x2={i * tuft + 3 + ((i % 3) - 1) * 3} y2={horizon - (7 + (i % 4) * 3) * s} stroke="#A85C2B" strokeWidth={1} opacity={0.6} />
+            ))}
+            {STONES.map(({ px, dy }, i) => (
+              <Ellipse key={i} cx={w * px} cy={horizon + dy * s} rx={9 * s} ry={3.5 * s} fill="#9C4F20" opacity={0.35} />
+            ))}
+          </Svg>
+  );
+});
+
+const Beads = memo(function Beads({ w, h, s, ox, oy }: LayerProps) {
+  const X = (v: number) => ox + v * s;
+  const Y = (v: number) => oy + v * s;
+  return (
+            <Svg width={w} height={h}>
+              <Defs>
+                <RadialGradient id="pearl" cx="35%" cy="30%" r="75%">
+                  <Stop offset="0" stopColor="#FFE9D6" />
+                  <Stop offset="0.45" stopColor="#F09A66" />
+                  <Stop offset="1" stopColor="#C4603A" />
+                </RadialGradient>
+              </Defs>
+              <Path d={`M0,${Y(401)} L${X(285)},${Y(470)} Q${X(320)},${Y(476)} ${X(362)},${Y(472)}`} stroke="#A9713F" strokeWidth={2.5 * s} fill="none" />
+              {BEADS.map((b, i) => (
+                <Circle key={i} cx={X(b.x)} cy={Y(b.y)} r={17.5 * s} fill="url(#pearl)" />
+              ))}
+              <Circle cx={X(362)} cy={Y(472)} r={6 * s} fill="#B08A2E" />
+            </Svg>
+  );
+});
+
 export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
   activeDhikr,
   showTransliteration = true,
@@ -130,50 +207,11 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
     justifyContent: 'center' as const,
   });
 
-  const horizon = Y(1100);
-  const tuft = 15 * Math.max(s, 0.3);
-
   return (
     <View style={[styles.fill, { backgroundColor: c.sky[2] }]} onLayout={onLayout} testID="tasbih-scene">
       {w > 0 && (
         <>
-          <Svg width={w} height={h} style={StyleSheet.absoluteFill}>
-            <Defs>
-              <LinearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={c.sky[0]} />
-                <Stop offset="0.3" stopColor={c.sky[1]} />
-                <Stop offset="0.65" stopColor={c.sky[2]} />
-                <Stop offset="1" stopColor={c.sky[3]} />
-              </LinearGradient>
-              <LinearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
-                <Stop offset="0" stopColor={c.ground[0]} />
-                <Stop offset="1" stopColor={c.ground[1]} />
-              </LinearGradient>
-              <RadialGradient id="glow" cx="50%" cy="50%" r="50%">
-                <Stop offset="0" stopColor="#FFFFFF" stopOpacity="0.75" />
-                <Stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
-              </RadialGradient>
-            </Defs>
-            <Rect width={w} height={h} fill="url(#sky)" />
-            <Circle cx={X(605)} cy={Y(135)} r={120 * s} fill="url(#glow)" />
-            <Path
-              transform={`translate(${X(605)} ${Y(135)}) scale(${s})`}
-              d="M-8,-35 C-30,-28 -41,-8 -36,12 C-30,36 0,45 30,18 C4,26 -18,12 -20,-8 C-21,-20 -16,-29 -8,-35 Z"
-              fill="#FBDDB4"
-            />
-            <Path
-              d={`M0,${horizon - 45 * s} Q${w * 0.18},${horizon - 38 * s} ${w * 0.4},${horizon - 18 * s} T${w * 0.78},${horizon - 70 * s} Q${w * 0.9},${horizon - 58 * s} ${w},${horizon - 45 * s} L${w},${horizon} L0,${horizon} Z`}
-              fill={c.hill}
-              opacity={0.85}
-            />
-            <Rect y={horizon} width={w} height={Math.max(0, h - horizon)} fill="url(#ground)" />
-            {Array.from({ length: Math.ceil(w / tuft) }, (_, i) => (
-              <Line key={i} x1={i * tuft + 3} y1={horizon + 3} x2={i * tuft + 3 + ((i % 3) - 1) * 3} y2={horizon - (7 + (i % 4) * 3) * s} stroke="#A85C2B" strokeWidth={1} opacity={0.6} />
-            ))}
-            {STONES.map(({ px, dy }, i) => (
-              <Ellipse key={i} cx={w * px} cy={horizon + dy * s} rx={9 * s} ry={3.5 * s} fill="#9C4F20" opacity={0.35} />
-            ))}
-          </Svg>
+          <SceneBackdrop w={w} h={h} s={s} ox={ox} oy={oy} dark={dark} />
 
           <Svg width={720 * s} height={1215 * s} viewBox="0 0 720 1215" style={{ position: 'absolute', left: ox, top: oy }}>
             <Defs>
@@ -217,20 +255,7 @@ export const TasbihSceneCanvas = memo(function TasbihSceneCanvas({
             pointerEvents="none"
             style={[StyleSheet.absoluteFill, { transform: [{ translateX: Animated.multiply(slide, 37.4 * s) }, { translateY: Animated.multiply(slide, 9.4 * s) }] }]}
           >
-            <Svg width={w} height={h}>
-              <Defs>
-                <RadialGradient id="pearl" cx="35%" cy="30%" r="75%">
-                  <Stop offset="0" stopColor="#FFE9D6" />
-                  <Stop offset="0.45" stopColor="#F09A66" />
-                  <Stop offset="1" stopColor="#C4603A" />
-                </RadialGradient>
-              </Defs>
-              <Path d={`M0,${Y(401)} L${X(285)},${Y(470)} Q${X(320)},${Y(476)} ${X(362)},${Y(472)}`} stroke="#A9713F" strokeWidth={2.5 * s} fill="none" />
-              {BEADS.map((b, i) => (
-                <Circle key={i} cx={X(b.x)} cy={Y(b.y)} r={17.5 * s} fill="url(#pearl)" />
-              ))}
-              <Circle cx={X(362)} cy={Y(472)} r={6 * s} fill="#B08A2E" />
-            </Svg>
+            <Beads w={w} h={h} s={s} ox={ox} oy={oy} />
           </Animated.View>
 
           {/* كرة الذنب المتساقطة */}

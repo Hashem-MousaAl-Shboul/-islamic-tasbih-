@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
@@ -53,7 +53,7 @@ async function disposeSound(player: AudioPlayer | null): Promise<void> {
   } catch {}
 }
 
-export const [QuranAudioProvider, useQuranAudio] = createContextHook(() => {
+const [QuranAudioBaseProvider, useQuranAudio] = createContextHook(() => {
   const { currentReciter } = useReciterStore();
   const { t } = useLanguageStore();
   const { saveLastRead } = useQuranStore();
@@ -461,3 +461,32 @@ export const [QuranAudioProvider, useQuranAudio] = createContextHook(() => {
     clearText,
   }), [currentSurah, isPlaying, isLoading, position, duration, repeatMode, error, playSurah, togglePlayPause, stop, stopAndClear, seekTo, toggleRepeat, isCurrentSurah, dismissError, surahText, isLoadingText, isTextError, isTextFetching, loadSurahText, loadPageText, retryText, clearText]);
 });
+
+export { useQuranAudio };
+
+type QuranAudioControls = Pick<
+  ReturnType<typeof useQuranAudio>,
+  'currentSurah' | 'isPlaying' | 'isLoading' | 'playSurah' | 'togglePlayPause'
+>;
+
+const QuranControlsContext = createContext<QuranAudioControls | null>(null);
+
+/** يمرر حالة التشغيل دون موضع الصوت، فلا تُعاد رسم قائمة السور كل نصف ثانية */
+function QuranControlsBridge({ children }: { children: ReactNode }) {
+  const { currentSurah, isPlaying, isLoading, playSurah, togglePlayPause } = useQuranAudio();
+  const value = useMemo(
+    () => ({ currentSurah, isPlaying, isLoading, playSurah, togglePlayPause }),
+    [currentSurah, isPlaying, isLoading, playSurah, togglePlayPause]
+  );
+  return createElement(QuranControlsContext.Provider, { value }, children);
+}
+
+export function QuranAudioProvider({ children }: { children: ReactNode }) {
+  return createElement(QuranAudioBaseProvider, null, createElement(QuranControlsBridge, null, children));
+}
+
+export function useQuranAudioControls(): QuranAudioControls {
+  const ctx = useContext(QuranControlsContext);
+  if (!ctx) throw new Error('useQuranAudioControls must be used inside QuranAudioProvider');
+  return ctx;
+}

@@ -1,4 +1,5 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
 import createContextHook from '@nkzw/create-context-hook';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -327,6 +328,16 @@ export const [TasbihProvider, useTasbihStore] = createContextHook<TasbihStore>((
       console.error('Error saving tasbih data:', error);
     }
   }, []);
+
+  // الحفظ مؤجل، فنحفظ فوراً عند خروج التطبيق للخلفية حتى لا تضيع آخر التسبيحات
+  const isLoadingRef = useRef<boolean>(true);
+  useEffect(() => { isLoadingRef.current = isLoading; }, [isLoading]);
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState !== 'active' && !isLoadingRef.current) void saveData();
+    });
+    return () => subscription.remove();
+  }, [saveData]);
 
   const addCustomTasbih = useCallback((tasbih: Omit<TasbihItem, 'id' | 'count' | 'isCompleted' | 'totalCompletions'>) => {
     const newTasbih: TasbihItem = {

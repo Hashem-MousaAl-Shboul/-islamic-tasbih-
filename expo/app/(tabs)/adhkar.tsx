@@ -374,14 +374,12 @@ export default function AdhkarScreen() {
   const handleIncrement = useCallback(
     (item: AdhkarItem) => {
       const target = Math.max(1, item.repeatCount || 1);
-      const curr = getCount(item.id);
-      if (curr >= target) return;
-      if (settings.vibrationEnabled) {
-        hapticService.trigger(curr + 1 >= target ? 'complete' : 'tap');
+      const next = increment(item.id, target);
+      if (next !== null && settings.vibrationEnabled) {
+        hapticService.trigger(next >= target ? 'complete' : 'tap');
       }
-      increment(item.id, target);
     },
-    [getCount, increment, settings.vibrationEnabled]
+    [increment, settings.vibrationEnabled]
   );
 
   const handleShare = useCallback(
