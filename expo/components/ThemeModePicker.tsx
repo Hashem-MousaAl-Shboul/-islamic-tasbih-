@@ -1,82 +1,53 @@
-import { memo, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Defs, G, Line, LinearGradient, Path, Stop } from 'react-native-svg';
-import { Check } from 'lucide-react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { androidTextFix } from '@/utils/androidOptimizations';
 
-export type PickerMode = 'light' | 'dark';
+export type PickerMode = 'light' | 'dark' | 'system';
 
 // المسارات مطابقة لملف design/figma/theme-mode-icons.svg
-const CRESCENT =
-  'M31 13C22 15 15.5 22.8 15.5 32.2C15.5 42.8 24 51 34.5 51C41.6 51 47.8 47.2 51 41.500C49.200 42 47.300 42.300 45.300 42.300C34.800 42.300 26.300 33.900 26.300 23.500C26.300 19.600 28 15.800 31 13Z';
-const SPARKLE_BIG = 'M43 14Q44.200 20.800 51 22Q44.200 23.200 43 30Q41.800 23.200 35 22Q41.800 20.800 43 14Z';
-const SPARKLE_SMALL = 'M52 30Q52.600 33.400 56 34Q52.600 34.600 52 38Q51.400 34.600 48 34Q51.400 33.400 52 30Z';
-
-const SunIcon = memo(function SunIcon() {
+function ModeIcon({ mode, color }: { mode: PickerMode; color: string }) {
   return (
-    <Svg width={60} height={60} viewBox="0 0 64 64">
-      <Defs>
-        <LinearGradient id="tmSunSky" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#FFE9C2" />
-          <Stop offset="1" stopColor="#F7C590" />
-        </LinearGradient>
-        <LinearGradient id="tmSunCore" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#F6A64A" />
-          <Stop offset="1" stopColor="#C4603A" />
-        </LinearGradient>
-      </Defs>
-      <Circle cx={32} cy={32} r={31} fill="url(#tmSunSky)" />
-      <G stroke="#C4603A" strokeWidth={3} strokeLinecap="round">
-        {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
-          <Line key={deg} x1={32} y1={11} x2={32} y2={deg % 90 === 0 ? 16 : 14} transform={`rotate(${deg} 32 32)`} />
-        ))}
-      </G>
-      <Circle cx={32} cy={32} r={11.5} fill="url(#tmSunCore)" />
-      <Circle cx={28.5} cy={28.5} r={3} fill="#FFF3DC" opacity={0.7} />
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.6} strokeLinejoin="round">
+      {mode === 'light' ? (
+        <>
+          <Path d="M5 5h14v14H5Z" />
+          <Path d="M12 2.1L21.9 12L12 21.9L2.1 12Z" />
+          <Circle cx={12} cy={12} r={3} fill={color} />
+        </>
+      ) : mode === 'dark' ? (
+        <>
+          <Path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.8 8.8 0 1 0 11.1 11.1Z" />
+          <Path d="M17.500 3.500l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9Z" fill={color} strokeWidth={0.8} />
+        </>
+      ) : (
+        <>
+          <Circle cx={12} cy={12} r={9} />
+          <Path d="M12 3a9 9 0 0 1 0 18Z" fill={color} />
+        </>
+      )}
     </Svg>
   );
-});
-
-const MoonIcon = memo(function MoonIcon() {
-  return (
-    <Svg width={60} height={60} viewBox="0 0 64 64">
-      <Defs>
-        <LinearGradient id="tmNightSky" x1="0" y1="0" x2="0" y2="1">
-          <Stop offset="0" stopColor="#3A2418" />
-          <Stop offset="1" stopColor="#6B3A26" />
-        </LinearGradient>
-        <LinearGradient id="tmMoon" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#FFE6B0" />
-          <Stop offset="1" stopColor="#F09A66" />
-        </LinearGradient>
-      </Defs>
-      <Circle cx={32} cy={32} r={31} fill="url(#tmNightSky)" />
-      <Path d={CRESCENT} fill="url(#tmMoon)" />
-      <Path d={SPARKLE_BIG} fill="#FFE6B0" />
-      <Path d={SPARKLE_SMALL} fill="#FFE6B0" opacity={0.75} />
-    </Svg>
-  );
-});
+}
 
 const OPTIONS = [
-  { id: 'light', labelAr: 'فاتح', labelEn: 'Light', Icon: SunIcon, bg: '#FFF7EC', fg: '#371C0D' },
-  { id: 'dark', labelAr: 'داكن', labelEn: 'Dark', Icon: MoonIcon, bg: '#1A100C', fg: '#FFF4E6' },
+  { id: 'light', labelAr: 'فاتح', labelEn: 'Light' },
+  { id: 'dark', labelAr: 'داكن', labelEn: 'Dark' },
+  { id: 'system', labelAr: 'تلقائي', labelEn: 'Auto' },
 ] as const;
 
-interface CardProps {
-  option: (typeof OPTIONS)[number];
-  selected: boolean;
+interface SegmentProps {
+  mode: PickerMode;
   label: string;
+  selected: boolean;
   accent: string;
-  border: string;
+  muted: string;
   animate: boolean;
   onSelect: (mode: PickerMode) => void;
 }
 
-function ModeCard({ option, selected, label, accent, border, animate, onSelect }: CardProps) {
+function Segment({ mode, label, selected, accent, muted, animate, onSelect }: SegmentProps) {
   const [progress] = useState(() => new Animated.Value(selected ? 1 : 0));
-  const [press] = useState(() => new Animated.Value(1));
-  const { Icon } = option;
 
   useEffect(() => {
     const toValue = selected ? 1 : 0;
@@ -84,41 +55,26 @@ function ModeCard({ option, selected, label, accent, border, animate, onSelect }
       progress.setValue(toValue);
       return;
     }
-    Animated.spring(progress, { toValue, friction: 6, tension: 90, useNativeDriver: true }).start();
+    Animated.spring(progress, { toValue, friction: 7, tension: 110, useNativeDriver: true }).start();
   }, [selected, animate, progress]);
 
-  const pressTo = (toValue: number) => {
-    if (animate) Animated.spring(press, { toValue, speed: 40, bounciness: 6, useNativeDriver: true }).start();
-  };
-
-  const iconScale = progress.interpolate({ inputRange: [0, 1], outputRange: [0.86, 1] });
-  const iconSpin = progress.interpolate({ inputRange: [0, 1], outputRange: ['-35deg', '0deg'] });
+  const color = selected ? '#FFFFFF' : muted;
+  const scale = progress.interpolate({ inputRange: [0, 1], outputRange: [0.8, 1] });
 
   return (
     <Pressable
-      style={styles.cardSlot}
-      onPress={() => onSelect(option.id)}
-      onPressIn={() => pressTo(0.96)}
-      onPressOut={() => pressTo(1)}
+      style={styles.segment}
+      onPress={() => onSelect(mode)}
       accessibilityRole="radio"
       accessibilityState={{ checked: selected }}
       accessibilityLabel={label}
-      testID={`theme-mode-${option.id}`}
+      testID={`theme-mode-${mode}`}
     >
-      <Animated.View
-        style={[
-          styles.card,
-          { backgroundColor: option.bg, borderColor: selected ? accent : border, transform: [{ scale: press }] },
-        ]}
-      >
-        <Animated.View style={[styles.badge, { backgroundColor: accent, opacity: progress, transform: [{ scale: progress }] }]}>
-          <Check size={12} color="#FFFFFF" strokeWidth={3.5} />
-        </Animated.View>
-        <Animated.View style={{ transform: [{ scale: iconScale }, { rotate: iconSpin }] }}>
-          <Icon />
-        </Animated.View>
-        <Text style={[styles.label, { color: option.fg }, androidTextFix]}>{label}</Text>
-      </Animated.View>
+      <Animated.View style={[styles.thumb, { backgroundColor: accent, opacity: progress, transform: [{ scale }] }]} />
+      <ModeIcon mode={mode} color={color} />
+      <Text style={[styles.label, { color }, androidTextFix]} numberOfLines={1}>
+        {label}
+      </Text>
     </Pressable>
   );
 }
@@ -127,22 +83,23 @@ interface Props {
   value: string;
   isArabic: boolean;
   accent: string;
-  border: string;
+  muted: string;
+  track: string;
   animate: boolean;
   onSelect: (mode: PickerMode) => void;
 }
 
-export default function ThemeModePicker({ value, isArabic, accent, border, animate, onSelect }: Props) {
+export default function ThemeModePicker({ value, isArabic, accent, muted, track, animate, onSelect }: Props) {
   return (
-    <View style={styles.row} accessibilityRole="radiogroup">
+    <View style={[styles.track, { backgroundColor: track }]} accessibilityRole="radiogroup">
       {OPTIONS.map((option) => (
-        <ModeCard
+        <Segment
           key={option.id}
-          option={option}
-          selected={value === option.id}
+          mode={option.id}
           label={isArabic ? option.labelAr : option.labelEn}
+          selected={value === option.id}
           accent={accent}
-          border={border}
+          muted={muted}
           animate={animate}
           onSelect={onSelect}
         />
@@ -152,18 +109,8 @@ export default function ThemeModePicker({ value, isArabic, accent, border, anima
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: 10 },
-  cardSlot: { flex: 1 },
-  card: { alignItems: 'center', gap: 8, paddingVertical: 14, borderRadius: 18, borderWidth: 2 },
-  badge: {
-    position: 'absolute',
-    top: 8,
-    end: 8,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  track: { flexDirection: 'row', padding: 4, borderRadius: 16, gap: 4 },
+  segment: { flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
+  thumb: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, borderRadius: 12 },
   label: { fontSize: 13, fontWeight: '800' },
 });

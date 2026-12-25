@@ -41,7 +41,7 @@ export interface DailyHistoryEntry {
 }
 
 export interface TasbihSettings {
-  theme: 'light' | 'dark' | 'golden';
+  theme: 'light' | 'dark' | 'system' | 'golden';
   colorTheme: 'gold' | 'blue' | 'green' | 'purple' | 'teal' | 'rose';
   backgroundTheme: BackgroundThemeKey;
   customBackgroundImage: string | null;

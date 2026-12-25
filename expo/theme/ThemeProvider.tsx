@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Platform, ColorValue } from 'react-native';
+import { Platform, ColorValue, useColorScheme } from 'react-native';
 import createContextHook from '@nkzw/create-context-hook';
 import { useTasbihSettings } from '@/hooks/useTasbihStore';
 import { Colors } from '@/constants/colors';
@@ -95,6 +95,10 @@ function computeTypography(scale: TypographyScale): ThemeTokens['typography'] {
 
 export const [ThemeProvider, useTheme] = createContextHook<ThemeTokens>(() => {
   const { settings } = useTasbihSettings();
+  const systemScheme = useColorScheme();
+  // «تلقائي» يتبع إعداد الهاتف
+  const preference =
+    settings.theme === 'system' ? (systemScheme === 'light' ? 'light' : 'dark') : settings.theme;
   // لون موحّد لكل التطبيق مأخوذ من شاشة التسبيح
   const backgroundTheme = useMemo(() => computeBackgroundTheme('default', null), []);
 
@@ -105,11 +109,7 @@ export const [ThemeProvider, useTheme] = createContextHook<ThemeTokens>(() => {
 
   const tokens: ThemeTokens = useMemo(() => {
     const activeMode: ThemeMode =
-      settings?.theme === 'golden'
-        ? 'golden'
-        : settings?.theme === 'light'
-          ? 'light'
-          : 'dark';
+      preference === 'golden' ? 'golden' : preference === 'light' ? 'light' : 'dark';
     const isGolden = activeMode === 'golden';
     const dark = activeMode === 'dark';
     const isDarkLike = dark || isGolden;
@@ -182,7 +182,7 @@ export const [ThemeProvider, useTheme] = createContextHook<ThemeTokens>(() => {
       typography: computeTypography(scale),
       backgroundTheme,
     };
-  }, [settings?.theme, scale, backgroundTheme]);
+  }, [preference, scale, backgroundTheme]);
 
   return tokens;
 });

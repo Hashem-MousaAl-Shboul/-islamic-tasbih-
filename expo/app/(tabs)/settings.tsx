@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
-  Image,
   Platform,
   ScrollView,
   StyleSheet,
@@ -31,7 +30,6 @@ import {
   Sunrise,
   Sunset,
   Trash2,
-  User,
   UserX,
   Vibrate,
   Volume2,
@@ -40,10 +38,11 @@ import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useTasbihStore } from '@/hooks/useTasbihStore';
 import { useAuthStore } from '@/hooks/useAuthStore';
 import { useNotifications } from '@/hooks/useNotifications';
-import { useTheme, type ThemeMode } from '@/theme/ThemeProvider';
+import { useTheme } from '@/theme/ThemeProvider';
 import { UnifiedHeader } from '@/components/UnifiedHeader';
 import { ThemedBackground } from '@/components/ThemedBackground';
-import ThemeModePicker from '@/components/ThemeModePicker';
+import UserAvatar from '@/components/UserAvatar';
+import ThemeModePicker, { type PickerMode } from '@/components/ThemeModePicker';
 import { LanguagePicker } from '@/components/LanguagePicker';
 import CompassStylePicker from '@/components/CompassStylePicker';
 import AdBanner from '@/components/AdBanner';
@@ -96,7 +95,7 @@ export default function SettingsScreen() {
       : String(Constants.expoConfig?.android?.versionCode ?? 1);
 
   const handleSelectThemeMode = useCallback(
-    (mode: ThemeMode) => {
+    (mode: PickerMode) => {
       updateSettings({ theme: mode });
       if (settings.vibrationEnabled) hapticService.trigger('select');
     },
@@ -154,7 +153,19 @@ export default function SettingsScreen() {
 
   return (
     <ThemedBackground testID="settings-screen">
-      <UnifiedHeader title={t('settings') || 'الإعدادات'} />
+      <UnifiedHeader
+        title={t('settings') || 'الإعدادات'}
+        rightAction={
+          <TouchableOpacity
+            disabled={isAuthenticated}
+            onPress={() => router.push('/(auth)/sign-in')}
+            accessibilityLabel={isAuthenticated ? displayName : isArabic ? 'تسجيل الدخول' : 'Sign In'}
+            testID="settings-header-avatar"
+          >
+            <UserAvatar uri={photoURL} size={38} color={accent} background={theme.primaryLight} />
+          </TouchableOpacity>
+        }
+      />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -171,13 +182,7 @@ export default function SettingsScreen() {
           ]}
         >
           <View style={styles.accountRow}>
-            {photoURL ? (
-              <Image source={{ uri: photoURL }} style={styles.avatar} />
-            ) : (
-              <View style={[styles.avatarPlaceholder, { backgroundColor: theme.primaryLight }]}>
-                <User size={22} color={accent} />
-              </View>
-            )}
+            <UserAvatar uri={photoURL} size={48} color={accent} background={theme.primaryLight} />
             <View style={styles.accountText}>
               <Text style={[styles.accountName, { color: theme.text }, androidTextFix]}>
                 {isAuthenticated ? displayName : isArabic ? 'وضع الزائر' : 'Guest Mode'}
@@ -230,8 +235,9 @@ export default function SettingsScreen() {
           <ThemeModePicker
             value={settings.theme}
             isArabic={isArabic}
-            accent={accent}
-            border={theme.border}
+            accent={theme.buttonBg}
+            muted={theme.textSecondary}
+            track={theme.primaryLight}
             animate={settings.animationsEnabled && !settings.reducedMotion}
             onSelect={handleSelectThemeMode}
           />
@@ -594,18 +600,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-  },
-  avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-  },
-  avatarPlaceholder: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   accountText: {
     flex: 1,
