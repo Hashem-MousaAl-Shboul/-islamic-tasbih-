@@ -254,7 +254,7 @@ class AdhanAudioService {
         allowsRecording: false,
         playsInSilentMode: true,
         shouldPlayInBackground: true,
-        interruptionMode: 'duckOthers',
+        interruptionMode: 'doNotMix',
         shouldRouteThroughEarpiece: false,
       });
     } catch {
@@ -286,6 +286,9 @@ class AdhanAudioService {
       this.player = null;
       try {
         p.pause();
+      } catch {}
+      try {
+        p.clearLockScreenControls();
       } catch {}
       try {
         p.remove();
@@ -459,6 +462,16 @@ class AdhanAudioService {
       });
 
       player.play();
+      if (Platform.OS !== 'web') {
+        const preset = getMuezzinById(muezzinId);
+        try {
+          player.setActiveForLockScreen(true, {
+            title: 'الأذان',
+            artist: preset.nameAr,
+            albumTitle: preset.originAr,
+          });
+        } catch {}
+      }
       return 'audio';
     } catch {
       if (this.playSessionToken !== sessionToken) return 'blocked';

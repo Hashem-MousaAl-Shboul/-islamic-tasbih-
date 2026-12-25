@@ -153,7 +153,13 @@ export default function AdhanScreen() {
     playMuezzin,
     toggleMuezzinPlayback,
     stopAdhan,
+    requestPrayerAlertPermission,
   } = useAdhanStore();
+
+  // يُطلب الإذن عند فتح شاشة الأذان والتنبيهات مفعلة، لا عند إقلاع التطبيق
+  useEffect(() => {
+    if (settings.notificationsEnabled) void requestPrayerAlertPermission();
+  }, [settings.notificationsEnabled, requestPrayerAlertPermission]);
 
   const [scheduleTab, setScheduleTab] = useState<ScheduleTab>('today');
   const [duaTab, setDuaTab] = useState<DuaTab>('dua');

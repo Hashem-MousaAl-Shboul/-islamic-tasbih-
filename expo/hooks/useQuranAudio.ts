@@ -17,7 +17,7 @@ import {
   fetchSurahVerses,
   type SurahTextResult,
 } from '@/utils/quranApi';
-import { getQuranRecitationUrl, type ReciterId } from '@/utils/ttsService';
+import { getQuranRecitationUrl, RECITER_NAMES, type ReciterId } from '@/utils/ttsService';
 import { stopAudio as stopYasAI } from '@/utils/yasAI';
 import { audioCoordinator } from '@/utils/audioCoordinator';
 
@@ -47,6 +47,9 @@ async function disposeSound(player: AudioPlayer | null): Promise<void> {
   if (!player) return;
   try {
     player.pause();
+  } catch {}
+  try {
+    player.clearLockScreenControls();
   } catch {}
   try {
     player.remove();
@@ -140,7 +143,8 @@ const [QuranAudioBaseProvider, useQuranAudio] = createContextHook(() => {
       allowsRecording: false,
       playsInSilentMode: true,
       shouldPlayInBackground: true,
-      interruptionMode: 'duckOthers',
+      // مطلوب لظهور أزرار التحكم على شاشة القفل
+      interruptionMode: 'doNotMix',
       shouldRouteThroughEarpiece: false,
     });
   }, []);
@@ -301,6 +305,17 @@ const [QuranAudioBaseProvider, useQuranAudio] = createContextHook(() => {
       }, LOADING_TIMEOUT_MS);
 
       sound.play();
+
+      // يُبقي التلاوة تعمل بعد الخروج من التطبيق مع أزرار تحكم على شاشة القفل
+      if (Platform.OS !== 'web') {
+        try {
+          sound.setActiveForLockScreen(
+            true,
+            { title: surah.name, artist: RECITER_NAMES[reciterToUse], albumTitle: 'القرآن الكريم' },
+            { showSeekBackward: true, showSeekForward: true }
+          );
+        } catch {}
+      }
 
       if (!isMountedRef.current || operationId !== operationIdRef.current || soundRef.current !== sound) {
         await disposeSound(sound);

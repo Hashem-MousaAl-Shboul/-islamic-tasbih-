@@ -55,11 +55,13 @@ async function ensureAndroidChannel(): Promise<void> {
   }
 }
 
-async function requestPermissions(): Promise<boolean> {
+export async function requestNotificationPermission(): Promise<boolean> {
   if (isExpoGo()) return false;
   const mod = loadNotificationsModule();
   if (!mod) return false;
   try {
+    // Android 13+ يعرض طلب الإذن فقط بعد وجود قناة
+    await ensureAndroidChannel();
     const current = await mod.Notifications.getPermissionsAsync();
     if (current.granted) return true;
 
@@ -156,6 +158,63 @@ export async function sendAdhanNotification(title: string, body: string, tag?: s
   } catch (e) {
     console.log(NOTIF_TAG, 'Error sending adhan notification:', e);
   }
+}
+
+const ADHAN_SCHEDULE_PREFIX = 'adhan-sched-';
+// حد iOS هو 64 إشعاراً معلقاً، ونترك متسعاً لتذكيري الأذكار
+const MAX_ADHAN_SCHEDULED = 56;
+
+export interface ScheduledAdhanAlert {
+  id: string;
+  date: Date;
+  title: string;
+  body: string;
+}
+
+let adhanScheduleActive = false;
+let adhanScheduleQueue: Promise<void> = Promise.resolve();
+
+/** صحيح عندما يتولى النظام إرسال تنبيهات الصلاة، فلا نرسل نسخة فورية مكررة */
+export function isAdhanScheduleActive(): boolean {
+  return adhanScheduleActive;
+}
+
+/** يستبدل كل تنبيهات الصلاة المجدولة، فتصل حتى والتطبيق مغلق */
+export function syncAdhanSchedule(alerts: ScheduledAdhanAlert[]): Promise<void> {
+  adhanScheduleQueue = adhanScheduleQueue.then(async () => {
+    if (Platform.OS === 'web' || isExpoGo()) return;
+    const mod = loadNotificationsModule();
+    if (!mod) return;
+    try {
+      const scheduled = await mod.Notifications.getAllScheduledNotificationsAsync();
+      for (const item of scheduled) {
+        if (item.identifier.startsWith(ADHAN_SCHEDULE_PREFIX)) {
+          await mod.Notifications.cancelScheduledNotificationAsync(item.identifier);
+        }
+      }
+      adhanScheduleActive = false;
+      if (alerts.length === 0) return;
+      const permission = await mod.Notifications.getPermissionsAsync();
+      if (!permission.granted) return;
+      await ensureAndroidChannel();
+      for (const alert of alerts.slice(0, MAX_ADHAN_SCHEDULED)) {
+        await mod.Notifications.scheduleNotificationAsync({
+          identifier: `${ADHAN_SCHEDULE_PREFIX}${alert.id}`,
+          content: { title: alert.title, body: alert.body, sound: 'default' },
+          trigger: {
+            type: mod.Notifications.SchedulableTriggerInputTypes.DATE,
+            date: alert.date,
+            channelId: 'adhkar-reminders',
+          },
+        });
+      }
+      adhanScheduleActive = true;
+    } catch (e) {
+      adhanScheduleActive = false;
+      console.log(NOTIF_TAG, 'Error scheduling adhan alerts:', e);
+    }
+  });
+  return adhanScheduleQueue;
 }
 
 async function cancelReminder(id: string): Promise<void> {
@@ -313,7 +372,7 @@ export function useNotifications(): NotificationsHook {
         return;
       }
 
-      const granted = await requestPermissions();
+      const granted = await requestNotificationPermission();
       if (!granted) {
         Alert.alert(
           t('notificationsPermissionTitle'),

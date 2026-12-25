@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { Alert, Platform } from 'react-native';
+import { Alert, AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import {
@@ -35,7 +35,13 @@ import {
 } from '@/utils/locationSync';
 import { useLanguageStore } from '@/hooks/useLanguageStore';
 import { useTasbihStore } from '@/hooks/useTasbihStore';
-import { sendAdhanNotification } from '@/hooks/useNotifications';
+import {
+  isAdhanScheduleActive,
+  requestNotificationPermission,
+  sendAdhanNotification,
+  syncAdhanSchedule,
+  type ScheduledAdhanAlert,
+} from '@/hooks/useNotifications';
 import {
   adhanAudioService,
   type AdhanAudioSnapshot,
@@ -150,6 +156,7 @@ interface AdhanContextValue {
   setCustomCoordinates: (coords: Coordinates, label?: string) => boolean;
   requestLocation: () => void;
   refreshTimings: () => void;
+  requestPrayerAlertPermission: () => Promise<void>;
   testAdhanAlert: () => Promise<void>;
   playMuezzin: (muezzinId?: MuezzinId) => Promise<void>;
   toggleMuezzinPlayback: (muezzinId?: MuezzinId) => Promise<void>;
@@ -166,6 +173,20 @@ const AdhanProgressContext = createContext({ currentTime: 0, duration: 0 });
 
 export function useAdhanProgress() {
   return useContext(AdhanProgressContext);
+}
+
+function buildAlertBody(key: PrayerKey, offsetMin: number, isArabic: boolean): string {
+  const meta = PRAYER_META[key];
+  const prayerName = isArabic ? meta.nameAr : meta.nameEn;
+  if (offsetMin > 0) {
+    return isArabic
+      ? `متبقي ${offsetMin} دقائق على أذان ${prayerName}`
+      : `${offsetMin} minutes until ${prayerName}`;
+  }
+  if (key === 'sunrise') return isArabic ? 'حان الآن وقت الشروق' : 'Sunrise time has arrived';
+  return isArabic
+    ? `حان الآن موعد أذان ${prayerName}`
+    : `It is now time for ${prayerName} Adhan`;
 }
 
 function getLocalDateKey(date: Date = new Date()): string {
@@ -989,22 +1010,11 @@ export function AdhanProvider({ children }: { children: React.ReactNode }) {
         firedAlertsRef.current = new Set(list);
         void AsyncStorage.setItem(FIRED_ALERTS_KEY, JSON.stringify(list)).catch(() => {});
 
-        const meta = PRAYER_META[key];
-        const prayerName = isArabic ? meta.nameAr : meta.nameEn;
-        const body =
-          settings.preAdhanOffsetMin > 0
-            ? isArabic
-              ? `متبقي ${settings.preAdhanOffsetMin} دقائق على أذان ${prayerName}`
-              : `${settings.preAdhanOffsetMin} minutes until ${prayerName}`
-            : key === 'sunrise'
-              ? isArabic
-                ? 'حان الآن وقت الشروق'
-                : 'Sunrise time has arrived'
-              : isArabic
-                ? `حان الآن موعد أذان ${prayerName}`
-                : `It is now time for ${prayerName} Adhan`;
+        const body = buildAlertBody(key, settings.preAdhanOffsetMin, isArabic);
 
-        void sendAdhanNotification(t('appName') || 'سبّح', body, `adhan-${alertId}`);
+        if (!isAdhanScheduleActive()) {
+          void sendAdhanNotification(t('appName') || 'سبّح', body, `adhan-${alertId}`);
+        }
 
         if (appSettings.vibrationEnabled) {
           hapticService.trigger('complete');
@@ -1034,6 +1044,63 @@ export function AdhanProvider({ children }: { children: React.ReactNode }) {
     appSettings.vibrationEnabled,
     t,
   ]);
+
+  // تنبيهات الأسبوع القادم تُسلَّم للنظام لتصل والتطبيق مغلق
+  const [scheduleTick, setScheduleTick] = useState(0);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setScheduleTick((n) => n + 1);
+    });
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
+    if (!settingsLoaded) return;
+    const alerts: ScheduledAdhanAlert[] = [];
+    if (settings.notificationsEnabled) {
+      const now = Date.now();
+      for (const day of weekTimings) {
+        const [year, month, date] = day.dateKey.split('-').map(Number);
+        if (!year || !month || !date) continue;
+        const tzHours = resolveTimezoneOffsetHours(
+          new Date(year, month - 1, date, 12),
+          day.timezone ?? todayTimings?.timezone
+        );
+        for (const key of PRAYER_ORDER) {
+          if (!settings.enabledPrayers[key]) continue;
+          const mins = parseHHMMToMinutes(day.timings[key]);
+          if (mins === null) continue;
+          const at =
+            Date.UTC(year, month - 1, date) +
+            (mins - settings.preAdhanOffsetMin - tzHours * 60) * 60_000;
+          if (at <= now) continue;
+          alerts.push({
+            id: `${day.dateKey}_${key}`,
+            date: new Date(at),
+            title: t('appName') || 'سبّح',
+            body: buildAlertBody(key, settings.preAdhanOffsetMin, isArabic),
+          });
+        }
+      }
+    }
+    void syncAdhanSchedule(alerts);
+  }, [
+    settingsLoaded,
+    settings.notificationsEnabled,
+    settings.enabledPrayers,
+    settings.preAdhanOffsetMin,
+    weekTimings,
+    todayTimings?.timezone,
+    isArabic,
+    t,
+    scheduleTick,
+  ]);
+
+  /** يطلب إذن الإشعارات ثم يعيد الجدولة */
+  const requestPrayerAlertPermission = useCallback(async () => {
+    if (await requestNotificationPermission()) setScheduleTick((n) => n + 1);
+  }, []);
 
   const refreshTimings = useCallback(() => {
     setRefreshTick((n) => n + 1);
@@ -1073,6 +1140,7 @@ export function AdhanProvider({ children }: { children: React.ReactNode }) {
       setCustomCoordinates,
       requestLocation,
       refreshTimings,
+      requestPrayerAlertPermission,
       testAdhanAlert,
       playMuezzin,
       toggleMuezzinPlayback,
@@ -1113,6 +1181,7 @@ export function AdhanProvider({ children }: { children: React.ReactNode }) {
       setCustomCoordinates,
       requestLocation,
       refreshTimings,
+      requestPrayerAlertPermission,
       testAdhanAlert,
       playMuezzin,
       toggleMuezzinPlayback,
