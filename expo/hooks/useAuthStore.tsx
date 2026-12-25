@@ -46,6 +46,7 @@ type AuthStore = {
   signUpWithEmail: (email: string, password: string, name: string) => Promise<void>;
   continueAsGuest: () => Promise<void>;
   logout: () => Promise<void>;
+  deleteAccount: () => Promise<void>;
   clearError: () => void;
 
   updateProfile: (data: {
@@ -596,6 +597,18 @@ export const [AuthProvider, useAuthStore] = createContextHook<AuthStore>(() => {
     }
   }, []);
 
+  // حذف الحساب نهائيًا من الخادم ثم إنهاء الجلسة على الجهاز
+  const deleteAccount = useCallback(async () => {
+    const { error: invokeError } = await supabase.functions.invoke('delete-account', {
+      method: 'POST',
+    });
+    if (invokeError) throw invokeError;
+    await AsyncStorage.removeItem(GUEST_STORAGE_KEY);
+    await supabase.auth.signOut({ scope: 'local' });
+    setUser(null);
+    setProfile(null);
+  }, []);
+
   const clearError = useCallback(() => {
     setError(null);
   }, []);
@@ -759,6 +772,7 @@ export const [AuthProvider, useAuthStore] = createContextHook<AuthStore>(() => {
       signUpWithEmail,
       continueAsGuest,
       logout,
+      deleteAccount,
       clearError,
       updateProfile,
       uploadProfilePhoto,
@@ -774,6 +788,7 @@ export const [AuthProvider, useAuthStore] = createContextHook<AuthStore>(() => {
       signUpWithEmail,
       continueAsGuest,
       logout,
+      deleteAccount,
       clearError,
       updateProfile,
       uploadProfilePhoto,

@@ -34,6 +34,7 @@ import {
   Sunset,
   Trash2,
   User,
+  UserX,
   Vibrate,
   Volume2,
 } from 'lucide-react-native';
@@ -510,6 +511,21 @@ export default function SettingsScreen() {
             </View>
             <RotateCcw size={16} color="#EF4444" />
           </TouchableOpacity>
+
+          {user?.app_metadata?.provider ? (
+            <TouchableOpacity
+              onPress={() => router.push('/delete-account')}
+              style={[styles.navRow, { borderTopColor: theme.border }]}
+            >
+              <View style={styles.navLeft}>
+                <UserX size={18} color="#EF4444" />
+                <Text style={[styles.navLabel, { color: '#EF4444' }, androidTextFix]}>
+                  {t('deleteAccount')}
+                </Text>
+              </View>
+              <ChevronLeft size={18} color={theme.textSecondary} />
+            </TouchableOpacity>
+          ) : null}
         </View>
 
         {/* Support & Legal */}

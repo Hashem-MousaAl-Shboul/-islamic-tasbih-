@@ -258,6 +258,13 @@ export interface TranslationKeys {
   privacySharingTitle: string;
   privacySharingText: string;
   privacyDeletionTitle: string;
+  deleteAccount: string;
+  deleteAccountInfo: string;
+  deleteAccountSignIn: string;
+  deleteAccountWarning: string;
+  deleteAccountConfirmButton: string;
+  deleteAccountDone: string;
+  deleteAccountFailed: string;
   privacyDeletionText: string;
   privacyChildrenTitle: string;
   privacyChildrenText: string;
