@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Localization from 'expo-localization';
 
 const TAG = '[RemoteReminders]';
 
@@ -19,6 +20,7 @@ function isExpoGo(): boolean {
 let cachedModule: typeof import('@/hooks/notificationsNative') | null = null;
 let cachedPushToken: string | null = null;
 let lastSyncAt = 0;
+let lastSyncKey = '';
 
 const SYNC_DEBOUNCE_MS = 30_000;
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -42,6 +44,17 @@ function getModule(): typeof import('@/hooks/notificationsNative') | null {
 
 function getProjectId(): string | undefined {
   return Constants.expoConfig?.extra?.eas?.projectId;
+}
+
+function clampTimePart(
+  time: string,
+  index: number,
+  fallback: number,
+  max = 23,
+): number {
+  const value = parseInt(time.split(':')[index] ?? '', 10);
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(0, value));
 }
 
 /** fetch with a hard timeout so a dead network never hangs the app. */
@@ -103,7 +116,18 @@ export async function syncRemoteReminders(
 
   // Avoid hammering the server on rapid settings toggles.
   const now = Date.now();
-  if (now - lastSyncAt < SYNC_DEBOUNCE_MS && cachedPushToken) {
+  const syncKey = JSON.stringify([
+    input.notificationsEnabled,
+    input.morningReminderEnabled,
+    input.morningReminderTime,
+    input.eveningReminderEnabled,
+    input.eveningReminderTime,
+  ]);
+  if (
+    syncKey === lastSyncKey &&
+    now - lastSyncAt < SYNC_DEBOUNCE_MS &&
+    cachedPushToken
+  ) {
     return true;
   }
 
@@ -129,6 +153,7 @@ export async function syncRemoteReminders(
 
     // Minutes east of UTC (e.g. Amman UTC+3 → 180).
     const tzOffsetMinutes = -new Date().getTimezoneOffset();
+    const timezone = Localization.getCalendars()[0]?.timeZone ?? '';
 
     const response = await fetchWithTimeout(`${getFunctionsUrl()}/reminders/register`, {
       method: 'POST',
@@ -136,17 +161,18 @@ export async function syncRemoteReminders(
       body: JSON.stringify({
         pushToken: cachedPushToken,
         tzOffsetMinutes,
+        timezone,
         morning: {
           enabled: input.morningReminderEnabled,
-          hour: parseInt(input.morningReminderTime.split(':')[0] ?? '6', 10) || 6,
-          minute: parseInt(input.morningReminderTime.split(':')[1] ?? '0', 10) || 0,
+          hour: clampTimePart(input.morningReminderTime, 0, 6),
+          minute: clampTimePart(input.morningReminderTime, 1, 0, 59),
           title: t('morningAdhkar'),
           body: t('morningReminderBody'),
         },
         evening: {
           enabled: input.eveningReminderEnabled,
-          hour: parseInt(input.eveningReminderTime.split(':')[0] ?? '18', 10) || 18,
-          minute: parseInt(input.eveningReminderTime.split(':')[1] ?? '0', 10) || 0,
+          hour: clampTimePart(input.eveningReminderTime, 0, 18, 23),
+          minute: clampTimePart(input.eveningReminderTime, 1, 0, 59),
           title: t('eveningAdhkar'),
           body: t('eveningReminderBody'),
         },
@@ -159,6 +185,7 @@ export async function syncRemoteReminders(
     }
 
     lastSyncAt = now;
+    lastSyncKey = syncKey;
     await AsyncStorage.setItem(PUSH_TOKEN_KEY, cachedPushToken).catch(() => undefined);
     console.log(TAG, 'Reminder schedule registered with backend');
     return true;

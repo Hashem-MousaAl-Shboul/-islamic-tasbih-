@@ -30,6 +30,7 @@ export interface Registration {
   push_token: string;
   user_id: string | null;
   locale: string;
+  timezone: string;
   morning_enabled: number;
   morning_hour: number;
   morning_minute: number;
@@ -81,6 +82,37 @@ function isValidPushToken(token: string): boolean {
   return EXPO_PUSH_TOKEN_RE.test(token);
 }
 
+function timezoneOffsetMinutes(timezone: string, now: number, fallback: number): number {
+  if (!timezone) return fallback;
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(new Date(now));
+    const values: Record<string, number> = {};
+    for (const part of parts) {
+      if (part.type !== "literal") values[part.type] = Number(part.value);
+    }
+    const localWallTimeMs = Date.UTC(
+      values.year,
+      values.month - 1,
+      values.day,
+      values.hour,
+      values.minute,
+      values.second,
+    );
+    return Math.round((localWallTimeMs - (now - (now % 1000))) / 60_000);
+  } catch {
+    return fallback;
+  }
+}
+
 export class RemindersScheduler extends DurableObject<Env> {
   /** In-memory sliding-window rate limiter: key -> hit timestamps. */
   private rateHits = new Map<string, number[]>();
@@ -92,6 +124,7 @@ export class RemindersScheduler extends DurableObject<Env> {
         push_token TEXT PRIMARY KEY,
         user_id TEXT,
         locale TEXT NOT NULL DEFAULT '',
+        timezone TEXT NOT NULL DEFAULT '',
         morning_enabled INTEGER NOT NULL DEFAULT 0,
         morning_hour INTEGER NOT NULL DEFAULT 6,
         morning_minute INTEGER NOT NULL DEFAULT 0,
@@ -108,6 +141,14 @@ export class RemindersScheduler extends DurableObject<Env> {
         updated_at INTEGER NOT NULL DEFAULT 0
       )
     `);
+    const columns = this.ctx.storage.sql
+      .exec<{ name: string }>("PRAGMA table_info(registrations)")
+      .toArray();
+    if (!columns.some((column) => column.name === "timezone")) {
+      this.ctx.storage.sql.exec(
+        "ALTER TABLE registrations ADD COLUMN timezone TEXT NOT NULL DEFAULT ''",
+      );
+    }
   }
 
   override async fetch(request: Request): Promise<Response> {
@@ -151,13 +192,15 @@ export class RemindersScheduler extends DurableObject<Env> {
       this.ctx.storage.sql.exec(
         `INSERT INTO registrations (
            push_token, user_id, locale,
+           timezone,
            morning_enabled, morning_hour, morning_minute, morning_title, morning_body,
            evening_enabled, evening_hour, evening_minute, evening_title, evening_body,
            tz_offset_minutes, updated_at
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(push_token) DO UPDATE SET
            user_id = excluded.user_id,
            locale = excluded.locale,
+           timezone = excluded.timezone,
            morning_enabled = excluded.morning_enabled,
            morning_hour = excluded.morning_hour,
            morning_minute = excluded.morning_minute,
@@ -173,6 +216,7 @@ export class RemindersScheduler extends DurableObject<Env> {
         token,
         str(body.userId, 128) || null,
         str(body.locale, 12),
+        str(body.timezone, 64),
         morning.enabled ? 1 : 0,
         morning.hour,
         morning.minute,
@@ -270,7 +314,7 @@ export class RemindersScheduler extends DurableObject<Env> {
       .toArray();
 
     for (const row of rows) {
-      const tz = row.tz_offset_minutes;
+      const tz = timezoneOffsetMinutes(row.timezone, now, row.tz_offset_minutes);
       // Shift "now" into the device's local time, then read local date/time.
       const localNow = new Date(now + tz * 60_000);
       const localDateKey = localNow.toISOString().slice(0, 10);
@@ -417,7 +461,10 @@ export class RemindersScheduler extends DurableObject<Env> {
       });
 
       const payload = (await response.json().catch(() => null)) as
-        | { data?: { status?: string; details?: { error?: string } } }
+        | {
+            data?: unknown;
+            errors?: unknown;
+          }
         | null;
 
       if (!response.ok) {
@@ -425,7 +472,10 @@ export class RemindersScheduler extends DurableObject<Env> {
         return false;
       }
 
-      const ticket = payload?.data;
+      const data = payload?.data;
+      const ticket = Array.isArray(data)
+        ? data[0] as { status?: string; details?: { error?: string } } | undefined
+        : data as { status?: string; details?: { error?: string } } | undefined;
       if (ticket?.status === "error") {
         const reason = ticket.details?.error ?? "unknown";
         console.warn(`[scheduler] expo push ticket error: ${reason}`);
