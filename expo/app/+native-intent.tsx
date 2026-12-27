@@ -22,6 +22,6 @@ export function redirectSystemPath({ path }: RedirectSystemPathOptions): string 
     const appPath = `${url.pathname}${url.search}${url.hash}`;
     return appPath.startsWith('/') ? appPath : `/${appPath}`;
   } catch {
-    return `/${path.replace(/^\\/+/, '')}`;
+    return `/${path.replace(/^\/+/, '')}`;
   }
 }
