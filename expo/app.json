@@ -3,7 +3,6 @@
     "name": "Sabbah",
     "slug": "islamic-dhikr",
     "version": "1.13.2",
-    "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "sabbah",
     "userInterfaceStyle": "automatic",
@@ -21,7 +20,7 @@
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#1B4332"
       },
-      "versionCode": 130,
+      "versionCode": 132,
       "package": "app.islamicdhikr.sabbah",
       "permissions": [
         "android.permission.VIBRATE",
@@ -74,9 +73,7 @@
         {
           "backgroundColor": "#000000",
           "behavior": "overlay-swipe",
-          "visibility": "hidden",
-          "barStyle": "light",
-          "position": "absolute"
+          "barStyle": "light"
         }
       ],
       [
@@ -130,9 +127,7 @@
       "expo-navigation-bar": {
         "backgroundColor": "#000000",
         "behavior": "overlay-swipe",
-        "visibility": "hidden",
-        "barStyle": "light",
-        "position": "absolute"
+        "barStyle": "light"
       },
       "eas": {
         "projectId": "7b1c12bb-795b-406c-8118-6e8ed3ae6e8a"
