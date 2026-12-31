@@ -352,128 +352,116 @@ const [TasbihStoreProvider, useTasbihStore] = createContextHook<TasbihStore>(() 
   }, []);
 
   const updateTasbihCount = useCallback((id: string, increment: boolean = true) => {
-    let didComplete = false;
-
-    setTasbihItems(prev => {
-      const newItems = prev.map(item => {
-        if (item.id !== id) return item;
-
-        const newCount = increment ? item.count + 1 : Math.max(0, item.count - 1);
-        const isCompleted = newCount >= item.targetCount;
-        const wasCompleted = item.isCompleted;
-        const justCompleted = isCompleted && !wasCompleted;
-
-        if (justCompleted) didComplete = true;
-
-        return {
-          ...item,
-          count: newCount,
-          isCompleted,
-          completedAt: justCompleted ? new Date() : item.completedAt,
-          totalCompletions: justCompleted ? item.totalCompletions + 1 : item.totalCompletions,
-        };
-      });
-
-      return newItems;
-    });
+    const currentItem = tasbihItemsRef.current.find(item => item.id === id);
+    if (!currentItem || (!increment && currentItem.count <= 0)) return;
 
     const today = getTodayDateString();
-    setStats(prevStats => {
-      const canDecrement = !increment && prevStats.todayCount > 0;
-      if (!increment && !canDecrement) return prevStats;
+    const newCount = increment ? currentItem.count + 1 : Math.max(0, currentItem.count - 1);
+    const isCompleted = newCount >= currentItem.targetCount;
+    const didComplete = isCompleted && !currentItem.isCompleted;
+    const nextItems = tasbihItemsRef.current.map(item =>
+      item.id === id
+        ? {
+            ...item,
+            count: newCount,
+            isCompleted,
+            completedAt: didComplete ? new Date() : isCompleted ? item.completedAt : undefined,
+            totalCompletions: didComplete ? item.totalCompletions + 1 : item.totalCompletions,
+          }
+        : item
+    );
 
-      return {
-        ...prevStats,
-        totalCount: increment ? prevStats.totalCount + 1 : Math.max(0, prevStats.totalCount - 1),
-        todayCount: increment ? prevStats.todayCount + 1 : Math.max(0, prevStats.todayCount - 1),
-        completedSessions: didComplete ? prevStats.completedSessions + 1 : prevStats.completedSessions,
-      };
-    });
+    tasbihItemsRef.current = nextItems;
+    setTasbihItems(nextItems);
+
+    const existingToday = dailyHistoryRef.current.find(entry => entry.date === today);
+    const nextTodayCount = Math.max(0, (existingToday?.count ?? 0) + (increment ? 1 : -1));
+    let nextHistory = dailyHistoryRef.current;
 
     if (increment) {
-      setDailyHistory(prev => {
-        const existing = prev.find(d => d.date === today);
-        const updated = existing
-          ? prev.map(d =>
-              d.date === today
-                ? {
-                    ...d,
-                    count: d.count + 1,
-                    dhikrCompleted: d.dhikrCompleted + (didComplete ? 1 : 0),
-                  }
-                : d
-            )
-          : [...prev, { date: today, count: 1, dhikrCompleted: didComplete ? 1 : 0 }];
-        return updated.slice(-30);
-      });
+      nextHistory = existingToday
+        ? nextHistory.map(entry =>
+            entry.date === today
+              ? {
+                  ...entry,
+                  count: nextTodayCount,
+                  dhikrCompleted: entry.dhikrCompleted + (didComplete ? 1 : 0),
+                }
+              : entry
+          )
+        : [...nextHistory, { date: today, count: 1, dhikrCompleted: didComplete ? 1 : 0 }];
+    } else if (existingToday) {
+      nextHistory = nextHistory.map(entry =>
+        entry.date === today ? { ...entry, count: nextTodayCount } : entry
+      );
     }
+
+    nextHistory = nextHistory.slice(-30);
+    dailyHistoryRef.current = nextHistory;
+    setDailyHistory(nextHistory);
+
+    const nextStats = {
+      ...statsRef.current,
+      totalCount: Math.max(0, statsRef.current.totalCount + (increment ? 1 : -1)),
+      todayCount: nextTodayCount,
+      completedSessions: statsRef.current.completedSessions + (didComplete ? 1 : 0),
+    };
+    statsRef.current = nextStats;
+    setStats(nextStats);
 
     if (didComplete) {
       setTimeout(() => {
-        const currentItems = tasbihItemsRef.current;
-        const activeItems = currentItems.filter(item => !item.isDeleted);
+        const activeItems = tasbihItemsRef.current.filter(item => !item.isDeleted);
         const currentIndex = activeItems.findIndex(item => item.id === id);
-
         const nextIncompleteItem = activeItems
           .slice(currentIndex + 1)
           .find(item => !item.isCompleted);
-
         const previousIncompleteItem = activeItems
           .slice(0, currentIndex)
           .find(item => !item.isCompleted);
-
         const nextItem = nextIncompleteItem || previousIncompleteItem;
 
         if (nextItem) {
+          selectedItemIdRef.current = nextItem.id;
           setSelectedItemId(nextItem.id);
         }
       }, 500);
     }
   }, []);
-
   const updateTasbihTarget = useCallback((id: string, targetCount: number, resetCount = false) => {
     const safeTarget = Math.max(1, Math.min(100000, Math.round(targetCount)));
-    setTasbihItems(prev =>
-      prev.map(item =>
-        item.id === id
-          ? {
-              ...item,
-              targetCount: safeTarget,
-              ...(resetCount ? { count: 0, isCompleted: false, completedAt: undefined } : {}),
-            }
-          : item
-      )
+    const nextItems = tasbihItemsRef.current.map(item =>
+      item.id === id
+        ? {
+            ...item,
+            targetCount: safeTarget,
+            ...(resetCount ? { count: 0, isCompleted: false, completedAt: undefined } : {}),
+          }
+        : item
     );
+    tasbihItemsRef.current = nextItems;
+    setTasbihItems(nextItems);
   }, []);
 
   const resetTasbih = useCallback((id: string) => {
-    const item = tasbihItemsRef.current.find(i => i.id === id);
-    const countToRemove = item?.count ?? 0;
-
-    setTasbihItems(prev =>
-      prev.map(i =>
-        i.id === id ? { ...i, count: 0, isCompleted: false, completedAt: undefined } : i
-      )
+    const nextItems = tasbihItemsRef.current.map(item =>
+      item.id === id
+        ? { ...item, count: 0, isCompleted: false, completedAt: undefined }
+        : item
     );
-
-    if (countToRemove > 0) {
-      setStats(prevStats => ({
-        ...prevStats,
-        todayCount: Math.max(0, prevStats.todayCount - countToRemove),
-        totalCount: Math.max(0, prevStats.totalCount - countToRemove),
-      }));
-    }
+    tasbihItemsRef.current = nextItems;
+    setTasbihItems(nextItems);
   }, []);
 
   const resetAllTasbih = useCallback(() => {
-    setTasbihItems(prev => 
-      prev.map(item => ({
-        ...item,
-        count: 0,
-        isCompleted: false,
-        completedAt: undefined,
-      }))
-    );
+    const nextItems = tasbihItemsRef.current.map(item => ({
+      ...item,
+      count: 0,
+      isCompleted: false,
+      completedAt: undefined,
+    }));
+    tasbihItemsRef.current = nextItems;
+    setTasbihItems(nextItems);
   }, []);
 
   const resetAllData = useCallback(async () => {
