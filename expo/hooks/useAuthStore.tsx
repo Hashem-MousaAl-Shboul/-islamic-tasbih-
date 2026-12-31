@@ -476,9 +476,9 @@ export const [AuthProvider, useAuthStore] = createContextHook<AuthStore>(() => {
       setError(null);
       try {
         const cleanEmail = email.trim();
-        const cleanPassword = password.trim();
+        const cleanPassword = password;
 
-        if (!cleanEmail || !cleanPassword) {
+        if (!cleanEmail || !cleanPassword.trim()) {
           throw new Error('يرجى إدخال البريد الإلكتروني وكلمة المرور.');
         }
 
@@ -518,10 +518,10 @@ export const [AuthProvider, useAuthStore] = createContextHook<AuthStore>(() => {
       setError(null);
       try {
         const cleanEmail = email.trim();
-        const cleanPassword = password.trim();
+        const cleanPassword = password;
         const cleanName = name.trim();
 
-        if (!cleanEmail || !cleanPassword || !cleanName) {
+        if (!cleanEmail || !cleanPassword.trim() || !cleanName) {
           throw new Error('يرجى ملء جميع الحقول المطلوبة.');
         }
 
